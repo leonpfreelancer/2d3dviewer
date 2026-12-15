@@ -763,7 +763,7 @@ $('#jGo').onclick=()=>{
   }catch(e){console.error(e);$('#jres').innerHTML='<div class="v bad">Eroare: '+esc(e.message)+'</div>';}
  },30);
 };
-$('#jDl').onclick=()=>{if(!outJ)return;try{const b=new Blob([outJ.dxf],{type:'application/dxf'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=outJ.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000);}catch(e){showErr('Descărcarea nu e permisă aici — folosește „Copiază DXF”.');}};
+$('#jDl').onclick=()=>{if(!outJ)return;let fr=false;try{fr=window.self!==window.top;}catch(e){fr=true;}if(fr){showErr('Aici descărcarea DXF nu e permisă — deschide site-ul 2d3dviewer.iskipper123.workers.dev sau folosește „Copiază DXF”.');return;}try{const b=new Blob([outJ.dxf],{type:'application/dxf'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=outJ.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000);}catch(e){showErr('Descărcarea nu e permisă aici — folosește „Copiază DXF”.');}};
 $('#jCp').onclick=async()=>{if(!outJ)return;try{await navigator.clipboard.writeText(outJ.dxf);$('#jCp').textContent='✓ Copiat';setTimeout(()=>$('#jCp').textContent='Copiază DXF',1500);}catch(e){showErr('Nu pot copia în clipboard.');}};
 $('#jUn').onclick=()=>{if(!undoJ)return;const u=undoJ;loadText(u.text,u.name,u.ver,true);vis=u.vis;undoJ=null;outJ=null;classify();renderSide();req();$('#jres').innerHTML='<span style="color:var(--mut)">Anulat — s-a revenit la original.</span>';['jDl','jCp','jUn'].forEach(i=>$('#'+i).hidden=true);};
 $('#bMono').onclick=()=>{mono=!mono;$('#bMono').classList.toggle('on',mono);renderSide();req();};
