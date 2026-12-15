@@ -70,6 +70,9 @@ body.light .ok{color:#138a4a}body.light .bad{color:#c62828}body.light .mid{color
 #jdlg .ck{display:flex;gap:8px;align-items:center;margin:8px 0}
 #jres{margin:8px 0}
 #jres .v{padding:6px 8px;border-radius:8px;font-weight:600;margin-top:6px}
+.ck2{display:flex;align-items:flex-start;gap:7px;padding:3px 0;font-size:12.5px}
+.ck2 .g{color:#2fd47a}.ck2 .r{color:#ffa94d}.ck2 .t{flex:1}
+.ck2 button{padding:1px 7px;font-size:11.5px}
 #err{position:absolute;left:50%;bottom:40px;transform:translateX(-50%);background:#c0392b;color:#fff;padding:8px 14px;border-radius:8px;display:none;max-width:90%}
 .tabs{display:inline-flex;border:1px solid var(--line);border-radius:9px;padding:2px;gap:2px}
 .tabs button{border:0;padding:5px 10px;border-radius:7px}
@@ -101,7 +104,7 @@ body.mode3 #wrap3{display:block}body.mode3 #wrap{display:none}
  <input id="file" type="file" accept=".dxf,.stl,.obj,.ply,.glb,.gltf,.3mf" hidden>
  <button id="bFit" title="Încadrează (F)">⤢ Încadrează</button>
  <button id="bInsp" class="m2" title="Analiză geometrie: linii, arce, noduri, segmente scurte (A)">🔍 Analiză</button>
- <button id="bJoin" class="m2" title="Unește liniile și transformă segmentele punctate în arce">🧲 Join + arce</button>
+ <button id="bJoin" class="m2" title="Repară: dubluri, unire, arce, ordine tăiere, scalare">🛠 Pregătește</button>
  <button id="bMeas" class="m2" title="Măsoară distanța (M)">📏 Măsoară</button>
  <button id="bMono" class="m2" title="Toate liniile într-o singură culoare">Mono</button>
  <select id="vSel" class="m3 btn" title="Vedere"><option value="">Vedere…</option><option value="iso">Izometric</option><option value="top">Sus</option><option value="front">Față</option><option value="right">Lateral</option><option value="bottom">Jos</option></select>
@@ -129,16 +132,24 @@ body.mode3 #wrap3{display:block}body.mode3 #wrap{display:none}
    <div><i style="background:#ff4d4f"></i>Segmente scurte (punctat)</div>
    <div><i style="background:#c77dff"></i>Spline</div>
    <div><i style="background:#ffa94d"></i>Elipsă</div>
+   <div><i style="background:#ff3df2;height:4px"></i>Linie dublată</div>
    <div><b class="nd"></b>Nod &nbsp; <b class="oe"></b>Capăt deschis</div>
+   <div><span style="color:#ffa94d">⬚</span> Gaură prea mică &nbsp; <span style="color:#ff4d4f">✕</span> Prea aproape</div>
   </div>
   <div id="pick"></div>
   <div id="jdlg">
-   <div class="dh"><b>🧲 Join + arce</b><button id="jX" class="x" title="Închide">✕</button></div>
+   <div class="dh"><b>🛠 Pregătește pentru laser</b><button id="jX" class="x" title="Închide">✕</button></div>
    <div class="mut">Unește liniile care se ating în contururi continue și înlocuiește segmentele scurte („punctate”), spline-urile și elipsele cu <b>arce și linii</b>, cu abaterea maximă aleasă.</div>
    <label class="fr"><span>Unire capete — distanță max</span><input id="jTol" type="number" step="0.01" min="0.001" value="0.05"><em class="un">mm</em></label>
    <label class="fr"><span>Precizie arce — abatere max</span><input id="fTol" type="number" step="0.01" min="0.001" value="0.05"><em class="un">mm</em></label>
    <label class="ck"><input id="jCur" type="checkbox" checked> Spline și elipse → arce</label>
-   <div class="mut" style="font-size:12px">Se procesează doar straturile vizibile. Textele rămân.</div>
+   <label class="ck"><input id="jDup" type="checkbox" checked> Șterge liniile dublate / suprapuse</label>
+   <label class="ck"><input id="jOrd" type="checkbox" checked> Ordine tăiere: întâi găurile, apoi exteriorul (+ sens contur)</label>
+   <label class="ck"><input id="jTxt" type="checkbox"> Elimină textele (laserul nu le taie)</label>
+   <label class="ck"><input id="jPts" type="checkbox" checked> Elimină punctele izolate</label>
+   <label class="fr"><span>Scalare</span><input id="jSc" type="number" step="any" min="0.0001" value="1"><em style="color:var(--mut);font-style:normal">×</em></label>
+   <div class="row" style="margin:2px 0 6px"><button class="btn" data-sc="25.4" style="font-size:12px;padding:3px 8px">inch → mm</button><button class="btn" data-sc="10" style="font-size:12px;padding:3px 8px">cm → mm</button><button class="btn" data-sc="1" style="font-size:12px;padding:3px 8px">1:1</button></div>
+   <div class="mut" style="font-size:12px">Se procesează doar straturile vizibile. Kerf, lead-in și micro-joint se setează în CypCut.</div>
    <div id="jres"></div>
    <div class="row" style="flex-wrap:wrap"><button id="jGo" class="btn pri">Aplică</button><button id="jDl" class="btn" hidden>⬇ Descarcă DXF</button><button id="jCp" class="btn" hidden>Copiază DXF</button><button id="jUn" class="btn" hidden>↶ Anulează</button></div>
   </div>
@@ -282,7 +293,7 @@ function cleanMText(s){
 
 function buildDoc(D){
  const prims=[],texts=[],skipped={},layerCount={};
- let nTop=0;
+ let nTop=0,z3d=0,dims=0;
  const layerColor=n=>(D.layers[n]&&D.layers[n].color)||'fg';
  function colorOf(r,layer,pc){
   const t=g(r,420);if(t!=null)return trueColor(t);
@@ -331,6 +342,8 @@ function buildDoc(D){
   layerCount[layer]=(layerCount[layer]||0)+1;
  }
  function ent(r,M,pl,pc,depth){
+  if(r.t!=='TEXT'&&r.t!=='MTEXT'&&r.t!=='ATTRIB'&&(gf(r,30)||gf(r,31)||gf(r,38)||gf(r,210)||gf(r,220)||r.t==='3DFACE'||(r.t==='POLYLINE'&&(gi(r,70,0)&(8|16|64)))))z3d++;
+  if(r.t==='DIMENSION'&&depth===0)dims++;
   let layer=gs(r,8,'0');if(layer==='0'&&pl)layer=pl;
   const col=colorOf(r,layer,pc),Mo=mul(M,ocs(r));
   switch(r.t){
@@ -389,7 +402,7 @@ function buildDoc(D){
  for(const p of prims){if(!groups.has(p.col))groups.set(p.col,[]);groups.get(p.col).push(p);}
  const names=new Set([...Object.keys(layerCount)]);
  const layers=[...names].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).map(n=>({name:n,color:layerColor(n),count:layerCount[n]||0,vis:!(D.layers[n]&&(D.layers[n].off||D.layers[n].frozen))}));
- return {prims,texts,groups,layers,skipped,nTop,units:D.units,openEnds};
+ return {prims,texts,groups,layers,skipped,nTop,units:D.units,openEnds,z3d,dims};
 }
 
 // ================= Join + conversie în arce (arc fitting) =================
@@ -495,34 +508,135 @@ function fitChain(ch,tol){
  op.push(pts[N]);
  return mergeSegs(op,ob,tol);
 }
+function chainElems(ch){const o=[];for(let k=0;k<ch.bs.length;k++){const a=ch.pts[k],b=ch.pts[k+1];if(Math.hypot(b[0]-a[0],b[1]-a[1])<1e-9)continue;o.push({pts:[a.slice(),b.slice()],bs:[ch.bs[k]],sf:[ch.sf[k]],layer:ch.layer,closed:false,n:1});}return o;}
+function dedupeElems(els,tol){
+ const out=[],dups=[],arcs=new Set(),lines=new Map(),R=v=>Math.round(v/tol);let dupLen=0;
+ for(const e of els){
+  const p=e.pts[0],q=e.pts[1],b=e.bs[0];
+  if(b){let A=p,B=q,bb=b;if(A[0]>B[0]||(A[0]===B[0]&&A[1]>B[1])){A=q;B=p;bb=-b;}
+   const k=e.layer+'|'+R(A[0])+','+R(A[1])+','+R(B[0])+','+R(B[1])+','+Math.round(bb*1e3);
+   if(arcs.has(k)){const c=bulgeCircle(p,q,b);dups.push([p,q,b]);if(c)dupLen+=Math.abs(4*Math.atan(b))*c.r;continue;}
+   arcs.add(k);out.push(e);continue;}
+  let dx=q[0]-p[0],dy=q[1]-p[1];const L=Math.hypot(dx,dy);dx/=L;dy/=L;if(dx<-1e-12||(Math.abs(dx)<=1e-12&&dy<0)){dx=-dx;dy=-dy;}
+  const off=-dy*p[0]+dx*p[1],k=e.layer+'|'+Math.round(Math.atan2(dy,dx)*2000)+'|'+R(off);
+  if(!lines.has(k))lines.set(k,{dx,dy,layer:e.layer,iv:[]});
+  const g=lines.get(k),tp=p[0]*g.dx+p[1]*g.dy,tq=q[0]*g.dx+q[1]*g.dy;
+  g.iv.push(tp<=tq?[tp,tq,p,q,e.sf[0]]:[tq,tp,q,p,e.sf[0]]);
+ }
+ const dpl=(pt,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;return Math.abs((pt[0]-a[0])*dy-(pt[1]-a[1])*dx)/l;};
+ for(const g of lines.values()){
+  g.iv.sort((a,b)=>a[0]-b[0]);let cur=null;const emit=c=>out.push({pts:[c[2].slice(),c[3].slice()],bs:[0],sf:[c[4]],layer:g.layer,closed:false,n:1});
+  for(const iv of g.iv){
+   if(cur&&iv[0]<cur[1]-tol&&dpl(iv[2],cur[2],cur[3])<=tol&&dpl(iv[3],cur[2],cur[3])<=tol){
+    const e2=Math.min(cur[1],iv[1]);dups.push([iv[2],e2===iv[1]?iv[3]:cur[3],0]);dupLen+=e2-iv[0];
+    if(iv[1]>cur[1]){cur[1]=iv[1];cur[3]=iv[3];}cur[4]=cur[4]&&iv[4];continue;}
+   if(cur)emit(cur);cur=iv.slice();
+  }
+  if(cur)emit(cur);
+ }
+ return{out,dups,dupLen};
+}
+function polyOfPB(pts,bs){const o=[];for(let k=0;k<bs.length;k++){const a=pts[k],b=pts[k+1];o.push(a);if(bs[k]){const c=bulgeCircle(a,b,bs[k]);if(!c)continue;const a0=Math.atan2(a[1]-c.cy,a[0]-c.cx),sw=4*Math.atan(bs[k]);for(let i=1;i<4;i++){const t=a0+sw*i/4;o.push([c.cx+c.r*Math.cos(t),c.cy+c.r*Math.sin(t)]);}}}return o;}
+function sArea(poly){let s=0;for(let i=0,n=poly.length;i<n;i++){const a=poly[i],b=poly[(i+1)%n];s+=a[0]*b[1]-b[0]*a[1];}return s/2;}
+function pip(pt,poly){let ins=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a[1]>pt[1])!==(b[1]>pt[1])&&pt[0]<(b[0]-a[0])*(pt[1]-a[1])/(b[1]-a[1])+a[0])ins=!ins;}return ins;}
+function bbOf(poly){let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const p of poly){if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];}return[x0,y0,x1,y1];}
+function nestDepth(list){ // list: {poly,area,bb,tp}
+ const s=list.slice().sort((a,b)=>b.area-a.area);
+ if(s.length>4000){s.forEach(r=>r.depth=0);return;}
+ for(let i=0;i<s.length;i++){const r=s[i];r.depth=0;
+  for(let j=0;j<i;j++){const c=s[j];if(c.area<=r.area)continue;const b=c.bb,q=r.bb;if(q[0]<b[0]||q[1]<b[1]||q[2]>b[2]||q[3]>b[3])continue;if(c.depth+1>r.depth&&pip(r.tp,c.poly))r.depth=c.depth+1;}}
+}
+function nnOrder(list,start){
+ if(list.length>4000)return list.slice().sort((a,b)=>a.sp[0]-b.sp[0]||a.sp[1]-b.sp[1]);
+ const left=list.slice(),out=[];let cur=start;
+ while(left.length){let bi=0,bd=Infinity;for(let i=0;i<left.length;i++){const d=Math.hypot(left[i].sp[0]-cur[0],left[i].sp[1]-cur[1]);if(d<bd){bd=d;bi=i;}}const r=left.splice(bi,1)[0];out.push(r);cur=r.ep;}
+ return out;
+}
 function joinArcFit(doc,vis,o){
- const items=[];let srcN=0,srcSegs=0,srcL=0;
- for(const pr of doc.prims){if(!vis(pr.layer)||pr.pt)continue;srcN++;srcSegs+=pr.segs.length;srcL+=pr.segs.filter(s=>s[2]==='L').length;items.push(primChain(pr,o.curves));}
- const chains=joinChains(items,o.joinTol),ents=[],st={srcN,srcSegs,srcL,out:0,closed:0,open:0,arcs:0,lines:0,circles:0,merged:0};
+ const sc=o.scale||1,S=p=>[p[0]*sc,p[1]*sc];
+ let els=[];let srcN=0,srcSegs=0,srcL=0;
+ for(const pr of doc.prims){if(!vis(pr.layer)||pr.pt)continue;srcN++;srcSegs+=pr.segs.length;srcL+=pr.segs.filter(s=>s[2]==='L').length;
+  const ch=primChain(pr,o.curves);if(sc!==1)ch.pts=ch.pts.map(S);els.push(...chainElems(ch));}
+ let dd={out:els,dups:[],dupLen:0};if(o.dedupe)dd=dedupeElems(els,Math.max(o.joinTol,1e-4));
+ const chains=joinChains(dd.out,o.joinTol),res=[],st={srcN,srcSegs,srcL,out:0,closed:0,open:0,arcs:0,lines:0,circles:0,merged:0,dups:dd.dups.length,dupLen:dd.dupLen,ordered:!!o.order};
  for(const ch of chains){
-  if(ch.bs.length===0)continue;
-  const L=ch.layer;
-  if(ch.closed&&ch.bs.length>=8&&ch.bs.every(x=>x===0)){ // cerc punctat → CIRCLE
+  if(!ch.bs.length)continue;const L=ch.layer;
+  if(ch.closed&&ch.bs.length>=8&&ch.bs.every(x=>x===0)){
    const P=ch.pts,n=P.length-1,a=P[0],b=P[Math.floor(n/3)],c=P[Math.floor(2*n/3)],cc=circ3(a[0],a[1],b[0],b[1],c[0],c[1]);
    if(cc&&P.every((q,k)=>{if(Math.abs(Math.hypot(q[0]-cc.cx,q[1]-cc.cy)-cc.r)>o.fitTol)return false;if(k===n)return true;const l=Math.hypot(P[k+1][0]-q[0],P[k+1][1]-q[1]);return l<=2*cc.r&&cc.r-Math.sqrt(cc.r*cc.r-l*l/4)<=o.fitTol;})){
-    st.out++;st.closed++;st.circles++;if(ch.n>1)st.merged+=ch.n;ents.push({t:'circle',L,cx:cc.cx,cy:cc.cy,r:cc.r});continue;}
+    res.push({L,closed:true,circle:cc,pts:[[cc.cx+cc.r,cc.cy],[cc.cx-cc.r,cc.cy],[cc.cx+cc.r,cc.cy]],bs:[1,1]});continue;}
   }
   const r=fitChain(ch,o.fitTol);if(!r.bs.length)continue;
-  st.out++;if(ch.n>1)st.merged+=ch.n;ch.closed?st.closed++:st.open++;
-  if(ch.closed&&r.bs.every(b=>b!==0)){const cs=r.bs.map((b,k)=>bulgeCircle(r.pts[k],r.pts[k+1],b));const c0=cs[0];
-   if(cs.every(c=>c&&Math.hypot(c.cx-c0.cx,c.cy-c0.cy)<=o.fitTol&&Math.abs(c.r-c0.r)<=o.fitTol)&&Math.abs(r.bs.reduce((s,b)=>s+4*Math.atan(b),0))>1.9*Math.PI){
-    const n=cs.length;ents.push({t:'circle',L,cx:cs.reduce((s,c)=>s+c.cx,0)/n,cy:cs.reduce((s,c)=>s+c.cy,0)/n,r:cs.reduce((s,c)=>s+c.r,0)/n});st.circles++;continue;}}
-  for(const b of r.bs)b?st.arcs++:st.lines++;
-  if(!ch.closed&&r.bs.length===1){const p0=r.pts[0],p1=r.pts[1],b=r.bs[0];
-   if(!b){ents.push({t:'line',L,p0,p1});continue;}
-   const c=bulgeCircle(p0,p1,b),a0=Math.atan2(p0[1]-c.cy,p0[0]-c.cx),a1=Math.atan2(p1[1]-c.cy,p1[0]-c.cx);
-   ents.push({t:'arc',L,cx:c.cx,cy:c.cy,r:c.r,a0:b>0?a0:a1,a1:b>0?a1:a0});continue;}
-  ents.push({t:'poly',L,pts:r.pts,bs:r.bs,closed:ch.closed});
+  let circle=null;
+  if(ch.closed&&r.bs.every(b=>b!==0)){const cs=r.bs.map((b,k)=>bulgeCircle(r.pts[k],r.pts[k+1],b)),c0=cs[0];
+   if(cs.every(c=>c&&Math.hypot(c.cx-c0.cx,c.cy-c0.cy)<=o.fitTol&&Math.abs(c.r-c0.r)<=o.fitTol)&&Math.abs(r.bs.reduce((s,b)=>s+4*Math.atan(b),0))>1.9*Math.PI){const n=cs.length;circle={cx:cs.reduce((s,c)=>s+c.cx,0)/n,cy:cs.reduce((s,c)=>s+c.cy,0)/n,r:cs.reduce((s,c)=>s+c.r,0)/n};}}
+  res.push({L,closed:ch.closed,circle,pts:r.pts,bs:r.bs,n:ch.n});
  }
- for(const pr of doc.prims)if(pr.pt&&vis(pr.layer))ents.push({t:'point',L:pr.layer,x:pr.p[0],y:pr.p[1]});
- for(const t of doc.texts)if(vis(t.layer))ents.push({t:'text',L:t.layer,...t});
- const layers=doc.layers.filter(l=>vis(l.name));
- return{dxf:writeDXF(ents,layers,doc.units),st};
+ // adâncime (găuri vs contur exterior), sens și ordine de tăiere
+ const cl=res.filter(r=>r.closed),op=res.filter(r=>!r.closed);
+ for(const r of cl){r.poly=polyOfPB(r.pts,r.bs);const a=sArea(r.poly);r.area=Math.abs(a);r.sgn=Math.sign(a);r.bb=bbOf(r.poly);const m=r.poly[Math.min(1,r.poly.length-1)];r.tp=[(r.poly[0][0]+m[0])/2,(r.poly[0][1]+m[1])/2];}
+ nestDepth(cl);
+ let ordered=res;
+ if(o.order){
+  for(const r of cl){const want=r.depth%2===0?1:-1;if(!r.circle&&r.sgn&&r.sgn!==want){r.pts.reverse();r.bs=r.bs.reverse().map(b=>-b);}}
+  for(const r of res){r.sp=r.circle?[r.circle.cx+r.circle.r,r.circle.cy]:r.pts[0];r.ep=r.circle?r.sp:r.pts[r.pts.length-1];}
+  ordered=[];let cur=[0,0];
+  const o1=nnOrder(op,cur);ordered.push(...o1);if(o1.length)cur=o1[o1.length-1].ep;
+  const maxD=cl.reduce((m,r)=>Math.max(m,r.depth||0),0);
+  for(let d=maxD;d>=0;d--){const g=nnOrder(cl.filter(r=>(r.depth||0)===d),cur);ordered.push(...g);if(g.length)cur=g[g.length-1].ep;}
+ }
+ st.holes=cl.filter(r=>r.depth%2===1).length;st.parts=cl.filter(r=>r.depth%2===0).length;
+ const ents=[];
+ for(const r of ordered){
+  st.out++;r.closed?st.closed++:st.open++;if(r.n>1)st.merged+=r.n;
+  if(r.circle){ents.push({t:'circle',L:r.L,cx:r.circle.cx,cy:r.circle.cy,r:r.circle.r});st.circles++;continue;}
+  for(const b of r.bs)b?st.arcs++:st.lines++;
+  if(!r.closed&&r.bs.length===1){const p0=r.pts[0],p1=r.pts[1],b=r.bs[0];
+   if(!b){ents.push({t:'line',L:r.L,p0,p1});continue;}
+   const c=bulgeCircle(p0,p1,b),a0=Math.atan2(p0[1]-c.cy,p0[0]-c.cx),a1=Math.atan2(p1[1]-c.cy,p1[0]-c.cx);
+   ents.push({t:'arc',L:r.L,cx:c.cx,cy:c.cy,r:c.r,a0:b>0?a0:a1,a1:b>0?a1:a0});continue;}
+  ents.push({t:'poly',L:r.L,pts:r.pts,bs:r.bs,closed:r.closed});
+ }
+ if(!o.dropPoints)for(const pr of doc.prims)if(pr.pt&&vis(pr.layer))ents.push({t:'point',L:pr.layer,x:pr.p[0]*sc,y:pr.p[1]*sc});
+ if(!o.dropText)for(const t of doc.texts)if(vis(t.layer))ents.push({t:'text',L:t.layer,...t,x:t.x*sc,y:t.y*sc,h:t.h*sc});
+ const used=new Set(ents.map(e=>e.L)),layers=doc.layers.filter(l=>vis(l.name)&&used.has(l.name));
+ return{dxf:writeDXF(ents,layers,o.units!=null?o.units:doc.units),st};
+}
+// Verificări pentru tăiere laser
+function laserChecks(doc,vis,par){
+ const V=doc.prims.filter(p=>isFinite(p.len)&&vis(p.layer)),R={};
+ // dubluri
+ let els=[];for(const pr of V){if(pr.pt)continue;els.push(...chainElems(primChain(pr,false)));}
+ const dd=dedupeElems(els,0.01);R.dups=dd.dups;R.dupLen=dd.dupLen;
+ // segmente de lungime zero
+ let z=0;for(const pr of V)if(!pr.pt)for(const s of pr.segs)if(s[3]<1e-6)z++;R.zero=z;
+ // contururi închise: adâncime, găuri mici
+ const cl=V.filter(p=>p.closed&&!p.pt).map(pr=>{const poly=[];for(let i=0;i<pr.p.length-2;i+=2)poly.push([pr.p[i],pr.p[i+1]]);const a=sArea(poly);return{pr,poly,area:Math.abs(a),bb:pr.bb,tp:poly[0]};});
+ nestDepth(cl);R.parts=cl.filter(r=>r.depth%2===0).length;R.holesN=cl.filter(r=>r.depth%2===1).length;
+ R.holes=cl.filter(r=>r.depth%2===1&&Math.min(r.bb[2]-r.bb[0],r.bb[3]-r.bb[1])<par.thick).map(r=>({bb:r.bb,d:Math.min(r.bb[2]-r.bb[0],r.bb[3]-r.bb[1])}));
+ // contururi prea apropiate
+ const gap=par.thick*par.gap;R.close=[];R.gap=gap;
+ if(gap>0&&cl.length>1&&cl.length<20000){
+  const cell=gap*2,G=new Map(),key=(i,j)=>i+','+j;
+  cl.forEach((r,id)=>{const P=r.pr.p;for(let i=0;i<P.length-2;i+=2){const x0=Math.min(P[i],P[i+2]),x1=Math.max(P[i],P[i+2]),y0=Math.min(P[i+1],P[i+3]),y1=Math.max(P[i+1],P[i+3]);
+   for(let a=Math.floor(x0/cell);a<=Math.floor(x1/cell);a++)for(let b=Math.floor(y0/cell);b<=Math.floor(y1/cell);b++){const k=key(a,b);if(!G.has(k))G.set(k,[]);G.get(k).push(id,i);}}});
+  const seen=new Set();
+  outer:for(let id=0;id<cl.length;id++){const P=cl[id].pr.p;
+   for(let i=0;i<P.length-2;i+=2){const x=P[i],y=P[i+1],ca=Math.floor(x/cell),cb=Math.floor(y/cell);
+    for(let a=ca-1;a<=ca+1;a++)for(let b=cb-1;b<=cb+1;b++){const L=G.get(key(a,b));if(!L)continue;
+     for(let t=0;t<L.length;t+=2){const oid=L[t];if(oid===id)continue;const Q=cl[oid].pr.p,j=L[t+1];const d=distPS([x,y],[Q[j],Q[j+1]],[Q[j+2],Q[j+3]]);const dd2=isFinite(d)?d:Math.min(Math.hypot(Q[j]-x,Q[j+1]-y),Math.hypot(Q[j+2]-x,Q[j+3]-y));
+      if(dd2<gap){const k=Math.floor(x/gap)+','+Math.floor(y/gap);if(!seen.has(k)){seen.add(k);R.close.push([x,y,dd2]);if(R.close.length>=400)break outer;}}}}}}
+ }
+ // piese deschise → străpungeri
+ const tol=0.01,uf=new Map(),fnd=x=>{while(uf.get(x)!==x){uf.set(x,uf.get(uf.get(x)));x=uf.get(x);}return x;},ck=(x,y)=>Math.round(x/tol)+','+Math.round(y/tol);
+ let openN=0;
+ for(const pr of V){if(pr.pt||pr.closed)continue;openN++;const n=pr.p.length,a=ck(pr.p[0],pr.p[1]),b=ck(pr.p[n-2],pr.p[n-1]);if(!uf.has(a))uf.set(a,a);if(!uf.has(b))uf.set(b,b);uf.set(fnd(a),fnd(b));}
+ const comps=new Set();for(const k of uf.keys())comps.add(fnd(k));
+ R.openGroups=openN?comps.size:0;R.pierces=cl.length+R.openGroups;
+ R.cutLen=V.reduce((s,p)=>s+(p.pt?0:p.len),0)-R.dupLen;
+ R.texts=doc.texts.filter(t=>vis(t.layer)).length;R.dims=doc.dims;R.hatch=doc.skipped.HATCH||0;R.z3d=doc.z3d;
+ const e=extents(doc,vis);R.bb=e.bb;
+ return R;
 }
 function nearestACI(hex){if(!hex||hex==='fg')return 7;const h=x=>[1,3,5].map(i=>parseInt(x.slice(i,i+2),16)),[r,g,b]=h(hex);let best=7,bd=1e9;for(let i=1;i<=255;i++){const c=aci(i);if(c==='fg')continue;const [R,G,B]=h(c),d=(R-r)**2+(G-g)**2+(B-b)**2;if(d<bd){bd=d;best=i;}}return best;}
 function writeDXF(ents,layers,units){
@@ -564,6 +678,7 @@ function extents(doc,vis){
 const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
 const cv=$('#cv'),ctx=cv.getContext('2d'),wrap=$('#wrap'),side=$('#side');
 let doc=null,fileName='',fileVer='',vis={},view={s:1,ox:0,oy:0},W=0,H=0,dpr=1,raf=0;
+let par={thick:2,gap:1,speed:30,pierce:0.5,price:0},chk=null,gidx={};try{Object.assign(par,JSON.parse(localStorage.getItem('dxfv-par')||'{}'));}catch(e){}
 let curText='',undoJ=null,outJ=null,insp=false,fragThr=1,sel=null,hov=null,mode='2d',mono=false,light=false,meas={on:false,pts:[],hover:null};
 const UN={0:'',1:'in',2:'ft',3:'mi',4:'mm',5:'cm',6:'m',7:'km',8:'µin',9:'mil',10:'yd',13:'µm',14:'dm'};
 const unit=()=>doc?UN[doc.units]||'':'';
@@ -662,8 +777,8 @@ function renderSide(){
  side.innerHTML=h;
 }
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-side.addEventListener('change',e=>{if(e.target.id==='thr'){const v=parseFloat(e.target.value);if(v>0){fragThr=v;classify();renderSide();updPick();req();}return;}const n=e.target.dataset.l;if(n!=null){vis[n]=e.target.checked;renderSide();req();}});
-side.addEventListener('click',e=>{if(e.target.dataset.insp){toggleInsp();return;}if(e.target.dataset.join){$('#bJoin').click();if(matchMedia('(max-width:700px)').matches)side.classList.remove('open');return;}const a=e.target.dataset.all;if(a!=null){doc.layers.forEach(l=>vis[l.name]=a==='1');renderSide();req();}});
+side.addEventListener('change',e=>{if(e.target.dataset.par){const v=parseFloat(e.target.value);if(v>=0){par[e.target.dataset.par]=v;try{localStorage.setItem('dxfv-par',JSON.stringify(par));}catch(_){}classify();renderSide();req();}return;}if(e.target.id==='thr'){const v=parseFloat(e.target.value);if(v>0){fragThr=v;classify();renderSide();updPick();req();}return;}const n=e.target.dataset.l;if(n!=null){vis[n]=e.target.checked;classify();renderSide();req();}});
+side.addEventListener('click',e=>{if(e.target.dataset.go){gotoIssue(e.target.dataset.go);return;}if(e.target.dataset.insp){toggleInsp();return;}if(e.target.dataset.join){$('#bJoin').click();if(matchMedia('(max-width:700px)').matches)side.classList.remove('open');return;}const a=e.target.dataset.all;if(a!=null){doc.layers.forEach(l=>vis[l.name]=a==='1');classify();renderSide();req();}});
 
 // ---------- încărcare
 function showErr(m){const el=$('#err');el.textContent=m;el.style.display='block';clearTimeout(showErr.t);showErr.t=setTimeout(()=>el.style.display='none',6000);}
@@ -742,9 +857,11 @@ $('#bMeas').onclick=toggleMeas;
 $('#bInsp').onclick=toggleInsp;
 $('#bJoin').onclick=()=>{$('#jdlg').classList.toggle('open');$$('#jdlg .un').forEach(e=>e.textContent=unit()||'');};
 $('#jX').onclick=()=>$('#jdlg').classList.remove('open');
+$('#jdlg').addEventListener('click',e=>{if(e.target.dataset.sc)$('#jSc').value=e.target.dataset.sc;});
 $('#jGo').onclick=()=>{
  if(!doc){showErr('Deschide întâi un fișier DXF.');return;}
- const o={joinTol:parseFloat($('#jTol').value)||0.05,fitTol:parseFloat($('#fTol').value)||0.05,curves:$('#jCur').checked};
+ const sc=parseFloat($('#jSc').value)||1;
+ const o={joinTol:parseFloat($('#jTol').value)||0.05,fitTol:parseFloat($('#fTol').value)||0.05,curves:$('#jCur').checked,dedupe:$('#jDup').checked,order:$('#jOrd').checked,dropText:$('#jTxt').checked,dropPoints:$('#jPts').checked,scale:sc,units:sc!==1?4:null};
  $('#jres').innerHTML='<span style="color:var(--mut)">Se procesează…</span>';
  setTimeout(()=>{
   try{
@@ -756,7 +873,8 @@ $('#jGo').onclick=()=>{
    if(!insp)toggleInsp();
    const s=r.st,after=doc.prims.filter(p=>p.frag).length,hidden=Object.values(prev.vis).some(v=>v===false);
    $('#jres').innerHTML=`<div>Din <b>${s.srcN}</b> entități (${s.srcSegs} segmente, din care ${s.srcL} drepte) → <b>${s.out}</b> contururi: ${s.closed} închise, ${s.open} deschise.</div>
-    <div style="margin-top:4px">Rezultat: <b>${s.arcs}</b> arce, <b>${s.lines}</b> linii, <b>${s.circles}</b> cercuri. Unite: ${s.merged} bucăți. (${ms} ms)</div>
+    <div style="margin-top:4px">Rezultat: <b>${s.arcs}</b> arce, <b>${s.lines}</b> linii, <b>${s.circles}</b> cercuri. (${ms} ms)</div>
+    <div style="margin-top:4px">${s.dups?'Dubluri șterse: <b>'+s.dups+'</b> ('+fmt(s.dupLen)+' mm). ':''}${s.ordered?'Ordine: '+s.holes+' găuri → '+s.parts+' contururi exterioare.':''}${sc!==1?' Scalat ×'+sc+'.':''}</div>
     ${hidden?'<div style="color:var(--mut);margin-top:4px">Straturile ascunse nu au fost incluse.</div>':''}
     <div class="v ${after?'bad':'ok'}">${after?'⚠ Au rămas '+after+' contururi punctate — mărește „Precizie arce” și aplică din nou.':'✓ Fără segmente punctate'+(before.frag?' (înainte: '+before.frag+')':'')+'. Gata pentru laser.'}</div>`;
    ['jDl','jCp','jUn'].forEach(i=>$('#'+i).hidden=false);
@@ -779,6 +897,7 @@ const SRC_RO={LINE:'Linie (LINE)',ARC:'Arc (ARC)',CIRCLE:'Cerc (CIRCLE)',LWPOLYL
 function toggleInsp(){insp=!insp;document.body.classList.toggle('insp',insp);$('#bInsp').classList.toggle('on',insp);if(!insp){sel=hov=null;}updPick();renderSide();req();}
 function classify(){
  if(!doc)return;
+ try{chk=laserChecks(doc,isVis,par);}catch(e){console.error(e);chk=null;}gidx={};
  for(const p of doc.prims){
   p.why='';p.frag=false;if(p.pt)continue;
   const L=p.segs.filter(s=>s[2]==='L');let mic=0;for(const s of L)if(s[3]<fragThr)mic++;
@@ -831,6 +950,7 @@ function drawInspect(s,ox,oy,wx0,wx1,wy0,wy1,px){
  ctx.fillStyle='#4ea1ff';ctx.fill(arrows);
  ctx.strokeStyle='#ff2d55';ctx.lineWidth=2*dpr;
  for(const [x,y,l] of doc.openEnds){if(!isVis(l)||x<wx0||x>wx1||y<wy0||y>wy1)continue;ctx.beginPath();ctx.arc(X(x),Y(y),5.5*dpr,0,PI2);ctx.stroke();}
+ drawIssues(s,ox,oy);
  const k=sel||hov;
  if(k&&k.pr){const pr=k.pr,p=pr.p;ctx.strokeStyle=light?'#0a66d8':'#ffffff';ctx.lineWidth=3.2*dpr;ctx.globalAlpha=.55;ctx.beginPath();ctx.moveTo(X(p[0]),Y(p[1]));for(let i=2;i<p.length;i+=2)ctx.lineTo(X(p[i]),Y(p[i+1]));ctx.stroke();ctx.globalAlpha=1;
   const sg=pr.segs[k.si];if(sg){ctx.strokeStyle='#ffd43b';ctx.lineWidth=3*dpr;ctx.beginPath();ctx.moveTo(X(p[2*sg[0]]),Y(p[2*sg[0]+1]));for(let i=sg[0]+1;i<=sg[1];i++)ctx.lineTo(X(p[2*i]),Y(p[2*i+1]));ctx.stroke();}
@@ -877,7 +997,7 @@ function analysisHTML(){
  const oe=doc.openEnds.filter(e=>isVis(e[2])).length,cn=vis.filter(p=>p.conn).length;
  let v,cl;
  if(frag){cl='bad';v=`⚠ ${frag} contur${frag>1?'e':''} din segmente scurte (punctat) — laserul va tăia sacadat.`;}
- else if(cn){cl='mid';v=`${cn} bucăți separate care se ating — apasă „🧲 Join + arce” ca să devină contururi continue.`;}
+ else if(cn){cl='mid';v=`${cn} bucăți separate care se ating — apasă „🛠 Pregătește” ca să devină contururi continue.`;}
  else if(spl||ell){cl='mid';v=`Fără segmente scurte, dar are ${spl?spl+' spline':''}${spl&&ell?' și ':''}${ell?ell+(ell>1?' elipse':' elipsă'):''} — CAM-ul le aproximează.`;}
  else{cl='ok';v='✓ Geometrie curată: doar linii și arce continue.';}
  let h=`<h3>Analiză geometrie</h3><div class="v ${cl}" style="padding:6px 8px;border-radius:8px;font-weight:600;margin-bottom:6px">${v}</div>`;
@@ -889,8 +1009,71 @@ function analysisHTML(){
  <div class="kv"><span>Capete deschise</span><b style="color:${oe?'#ff2d55':'inherit'}">${oe}</b></div>
  <div class="thr"><span style="color:var(--mut)">Prag segment scurt</span><input id="thr" type="number" min="0.01" step="0.1" value="${fragThr}"><span style="color:var(--mut)">${unit()||''}</span></div>
  ${insp?'':'<button data-insp="1" style="width:100%;margin-top:4px">🔍 Arată pe desen (Analiză)</button>'}
- <button data-join="1" style="width:100%;margin-top:6px">🧲 Join + arce</button>`;
+ <button data-join="1" style="width:100%;margin-top:6px">🛠 Pregătește pentru laser</button>`;
+ h+=checksHTML();
  return h;
+}
+
+function checksHTML(){
+ if(!chk)return '';const c=chk,u=unit()||'';
+ const row=(ok,txt,go)=>`<div class="ck2"><span class="${ok?'g':'r'}">${ok?'✓':'⚠'}</span><span class="t">${txt}</span>${!ok&&go?`<button data-go="${go}">Arată</button>`:''}</div>`;
+ const bb=c.bb,big=bb?Math.max(bb[2]-bb[0],bb[3]-bb[1]):0;
+ const cutMin=c.cutLen/Math.max(par.speed,0.01)/60+c.pierces*par.pierce/60;
+ let h=`<h3>Verificări laser</h3>
+ <div class="thr"><span style="color:var(--mut)">Grosime tablă</span><input data-par="thick" type="number" min="0" step="0.5" value="${par.thick}"><span style="color:var(--mut)">mm</span></div>
+ <div class="thr"><span style="color:var(--mut)">Spațiu minim = grosime ×</span><input data-par="gap" type="number" min="0" step="0.1" value="${par.gap}"></div>`;
+ h+=row(!c.dups.length,c.dups.length?`<b>${c.dups.length}</b> linii dublate/suprapuse (${fmt(c.dupLen)} ${u} tăiate de 2 ori)`:'Fără linii dublate','dup');
+ h+=row(!c.holes.length,c.holes.length?`<b>${c.holes.length}</b> găuri mai mici decât grosimea (${fmt(par.thick)} mm) — ies conice/topite`:`Găuri ≥ grosimea tablei (${c.holesN} găuri)`,'hole');
+ h+=row(!c.close.length,c.close.length?`Contururi prea apropiate (&lt; ${fmt(c.gap)} ${u}) în <b>${c.close.length}</b> locuri — se deformează/topesc`:`Distanțe între contururi ≥ ${fmt(c.gap)} ${u}`,'close');
+ const oe=doc.openEnds.filter(e=>isVis(e[2])).length;
+ h+=row(!oe,oe?`<b>${oe}</b> capete deschise — piesa poate să nu se separe`:'Toate contururile sunt închise','open');
+ const fr=doc.prims.filter(p=>p.frag&&isVis(p.layer)).length;
+ h+=row(!fr,fr?`<b>${fr}</b> contururi punctate (segmente scurte)`:'Fără segmente punctate','frag');
+ if(c.zero)h+=row(false,`<b>${c.zero}</b> segmente de lungime zero / noduri duble`,null);
+ if(c.texts)h+=row(false,`<b>${c.texts}</b> ${c.texts>1?'texte':'text'} — laserul nu taie TEXT; convertește în contururi sau elimină`,null);
+ if(c.dims||c.hatch)h+=row(false,`${c.dims?'<b>'+c.dims+'</b> cote':''}${c.dims&&c.hatch?', ':''}${c.hatch?'<b>'+c.hatch+'</b> hașuri':''} — șterge-le sau oprește stratul`,null);
+ if(c.z3d)h+=row(false,`<b>${c.z3d}</b> entități 3D / Z≠0 — aplatizează desenul la Z=0`,null);
+ if(!doc.units)h+=row(false,'Unități nespecificate în fișier — verifică o cotă cunoscută (poate fi inch)',null);
+ else if(big&&(big<5||big>6000))h+=row(false,`Dimensiune suspectă (${fmtU(big)}) — verifică scara/unitățile`,null);
+ h+=`<div style="color:var(--mut);font-size:12px;margin-top:4px">${c.parts} piese / contururi exterioare · ${c.holesN} găuri</div>
+ <h3>Estimare tăiere</h3>
+ <div class="thr"><span style="color:var(--mut)">Viteză</span><input data-par="speed" type="number" min="0.1" step="1" value="${par.speed}"><span style="color:var(--mut)">mm/s</span></div>
+ <div class="thr"><span style="color:var(--mut)">Străpungere</span><input data-par="pierce" type="number" min="0" step="0.1" value="${par.pierce}"><span style="color:var(--mut)">s</span></div>
+ <div class="thr"><span style="color:var(--mut)">Preț</span><input data-par="price" type="number" min="0" step="1" value="${par.price}"><span style="color:var(--mut)">lei/min</span></div>
+ <div class="kv"><span>Lungime tăiere${c.dupLen?' (fără dubluri)':''}</span><b>${fmtU(c.cutLen)}</b></div>
+ <div class="kv"><span>Străpungeri</span><b>${c.pierces}</b></div>
+ <div class="kv"><span>Timp estimat</span><b>${cutMin<1?Math.round(cutMin*60)+' s':Math.floor(cutMin)+' min '+Math.round((cutMin%1)*60)+' s'}</b></div>
+ ${par.price?`<div class="kv"><span>Cost tăiere</span><b>${(cutMin*par.price).toFixed(2)} lei</b></div>`:''}
+ <div style="color:var(--mut);font-size:11.5px">Fără deplasări în gol; unitățile desenului sunt considerate mm.</div>`;
+ return h;
+}
+function issueList(k){
+ if(!chk)return[];
+ if(k==='dup')return chk.dups.map(([p,q])=>({x:(p[0]+q[0])/2,y:(p[1]+q[1])/2,s:Math.max(Math.hypot(q[0]-p[0],q[1]-p[1])*1.5,5)}));
+ if(k==='hole')return chk.holes.map(o=>({x:(o.bb[0]+o.bb[2])/2,y:(o.bb[1]+o.bb[3])/2,s:Math.max(o.d*8,8)}));
+ if(k==='close')return chk.close.map(([x,y])=>({x,y,s:Math.max(chk.gap*15,10)}));
+ if(k==='open')return doc.openEnds.filter(e=>isVis(e[2])).map(([x,y])=>({x,y,s:20}));
+ if(k==='frag')return doc.prims.filter(p=>p.frag&&isVis(p.layer)).map(p=>({x:(p.bb[0]+p.bb[2])/2,y:(p.bb[1]+p.bb[3])/2,s:Math.max(p.bb[2]-p.bb[0],p.bb[3]-p.bb[1])*1.5+2}));
+ return[];
+}
+function gotoIssue(k){
+ const L=issueList(k);if(!L.length)return;const i=(gidx[k]=((gidx[k]??-1)+1)%L.length),it=L[i];
+ if(!insp)toggleInsp();
+ view.s=Math.min(W,H)/it.s;view.ox=W/2-it.x*view.s;view.oy=H/2+it.y*view.s;
+ if(matchMedia('(max-width:700px)').matches)side.classList.remove('open');
+ clearTimeout(showErr.t);const el=$('#err');el.style.background='var(--acc)';el.textContent=(i+1)+' / '+L.length+' — apasă din nou „Arată” pentru următorul';el.style.display='block';showErr.t=setTimeout(()=>{el.style.display='none';el.style.background='';},2500);
+ req();
+}
+function drawIssues(s,ox,oy){
+ if(!chk)return;const X=x=>x*s+ox,Y=y=>-y*s+oy;
+ ctx.lineCap='round';
+ if(chk.dups.length){ctx.strokeStyle='#ff3df2';ctx.lineWidth=4*dpr;ctx.globalAlpha=.8;ctx.beginPath();
+  for(const [p,q,b] of chk.dups){if(!b){ctx.moveTo(X(p[0]),Y(p[1]));ctx.lineTo(X(q[0]),Y(q[1]));}else{const c=bulgeCircle(p,q,b);if(!c)continue;const a0=Math.atan2(p[1]-c.cy,p[0]-c.cx),sw=4*Math.atan(b);ctx.moveTo(X(p[0]),Y(p[1]));for(let i=1;i<=16;i++){const t=a0+sw*i/16;ctx.lineTo(X(c.cx+c.r*Math.cos(t)),Y(c.cy+c.r*Math.sin(t)));}}}
+  ctx.stroke();ctx.globalAlpha=1;}
+ ctx.strokeStyle='#ffa94d';ctx.lineWidth=1.5*dpr;ctx.setLineDash([4*dpr,3*dpr]);
+ for(const o of chk.holes){const b=o.bb,pd=4*dpr;ctx.strokeRect(X(b[0])-pd,Y(b[3])-pd,(b[2]-b[0])*s+2*pd,(b[3]-b[1])*s+2*pd);}
+ ctx.setLineDash([]);ctx.strokeStyle='#ff4d4f';ctx.lineWidth=2*dpr;
+ for(const [x,y] of chk.close){const cx=X(x),cy=Y(y),r=5*dpr;ctx.beginPath();ctx.moveTo(cx-r,cy-r);ctx.lineTo(cx+r,cy+r);ctx.moveTo(cx+r,cy-r);ctx.lineTo(cx-r,cy+r);ctx.stroke();}
 }
 
 function sampleDXF(){
