@@ -58,18 +58,22 @@ body.insp #legend{display:block}
 body.light .ok{color:#138a4a}body.light .bad{color:#c62828}body.light .mid{color:#b86200}
 .thr{display:flex;align-items:center;gap:6px;margin:6px 0}
 .thr input{width:70px;background:transparent;color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:3px 6px;font:inherit}
-#jdlg{position:absolute;right:8px;top:8px;width:min(370px,calc(100% - 16px));max-height:calc(100% - 16px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;z-index:6;display:none;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:13px}
-#jdlg.open{display:block}
-#jdlg .dh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:14px}
-#jdlg .x{border:0;padding:2px 6px}
-#jdlg .mut{color:var(--mut);margin:4px 0 8px}
-#jdlg .fr{display:flex;align-items:center;gap:8px;margin:6px 0}
-#jdlg .fr span{flex:1}
-#jdlg input[type=number]{width:78px;background:transparent;color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:inherit}
-#jdlg .un{color:var(--mut);font-style:normal;width:22px}
-#jdlg .ck{display:flex;gap:8px;align-items:center;margin:8px 0}
-#jres{margin:8px 0}
-#jres .v{padding:6px 8px;border-radius:8px;font-weight:600;margin-top:6px}
+.dlg{position:absolute;right:8px;top:8px;width:min(370px,calc(100% - 16px));max-height:calc(100% - 16px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;z-index:6;display:none;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:13px}
+.dlg.open{display:block}
+.dlg .dh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:14px}
+.dlg .x{border:0;padding:2px 6px}
+.dlg .mut{color:var(--mut);margin:4px 0 8px}
+.dlg .fr{display:flex;align-items:center;gap:8px;margin:6px 0}
+.dlg .fr span{flex:1}
+.dlg input[type=number]{width:78px;background:transparent;color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:inherit}
+.dlg .un2{color:var(--mut);font-style:normal;width:22px}
+.dlg .un{color:var(--mut);font-style:normal;width:22px}
+.dlg .ck{display:flex;gap:8px;align-items:center;margin:8px 0}
+#jres,#nres{margin:8px 0}
+.dlg details{margin:8px 0;border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.dlg summary{cursor:pointer;font-weight:600}
+.dlg select{background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:3px 6px;font:inherit}
+#jres .v,#nres .v{padding:6px 8px;border-radius:8px;font-weight:600;margin-top:6px}
 .ck2{display:flex;align-items:flex-start;gap:7px;padding:3px 0;font-size:12.5px}
 .ck2 .g{color:#2fd47a}.ck2 .r{color:#ffa94d}.ck2 .t{flex:1}
 .ck2 button{padding:1px 7px;font-size:11.5px}
@@ -105,6 +109,7 @@ body.mode3 #wrap3{display:block}body.mode3 #wrap{display:none}
  <button id="bFit" title="Încadrează (F)">⤢ Încadrează</button>
  <button id="bInsp" class="m2" title="Analiză geometrie: linii, arce, noduri, segmente scurte (A)">🔍 Analiză</button>
  <button id="bJoin" class="m2" title="Repară: dubluri, unire, arce, ordine tăiere, scalare">🛠 Pregătește</button>
+ <button id="bNest" class="m2" title="Așază piesele pe foaia de tablă">🧩 Nesting</button>
  <button id="bMeas" class="m2" title="Măsoară distanța (M)">📏 Măsoară</button>
  <button id="bMono" class="m2" title="Toate liniile într-o singură culoare">Mono</button>
  <select id="vSel" class="m3 btn" title="Vedere"><option value="">Vedere…</option><option value="iso">Izometric</option><option value="top">Sus</option><option value="front">Față</option><option value="right">Lateral</option><option value="bottom">Jos</option></select>
@@ -137,7 +142,21 @@ body.mode3 #wrap3{display:block}body.mode3 #wrap{display:none}
    <div><span style="color:#ffa94d">⬚</span> Gaură prea mică &nbsp; <span style="color:#ff4d4f">✕</span> Prea aproape</div>
   </div>
   <div id="pick"></div>
-  <div id="jdlg">
+  <div id="ndlg" class="dlg">
+   <div class="dh"><b>🧩 Nesting — așezare pe foaie</b><button id="nX" class="x" title="Închide">✕</button></div>
+   <div class="mut">Așază toate piesele (contururile exterioare cu găurile lor) pe foi de tablă, cât mai strâns, cu rotire. Piesele mici pot intra în găurile celor mari.</div>
+   <label class="fr"><span>Foaie — lungime (X)</span><input id="n_W" type="number" min="1" step="10"><em class="un2">mm</em></label>
+   <label class="fr"><span>Foaie — lățime (Y)</span><input id="n_H" type="number" min="1" step="10"><em class="un2">mm</em></label>
+   <label class="fr"><span>Margine foaie</span><input id="n_margin" type="number" min="0" step="1"><em class="un2">mm</em></label>
+   <label class="fr"><span>Distanță între piese</span><input id="n_gap" type="number" min="0" step="0.5"><em class="un2">mm</em></label>
+   <label class="fr"><span>Copii (seturi)</span><input id="n_copies" type="number" min="1" step="1"></label>
+   <label class="ck"><input id="n_rot" type="checkbox"> Rotire 90° / 180° / 270°</label>
+   <label class="fr"><span>Precizie</span><select id="n_cells"><option value="120000">rapid</option><option value="400000">normal</option><option value="1200000">fin (lent)</option></select></label>
+   <label class="ck"><input id="n_cam" type="checkbox"> Aplică opțiunile CAM din „Pregătește” la descărcare</label>
+   <div id="nres"></div>
+   <div class="row"><button id="nGo" class="btn pri">Așază piesele</button></div>
+  </div>
+  <div id="jdlg" class="dlg">
    <div class="dh"><b>🛠 Pregătește pentru laser</b><button id="jX" class="x" title="Închide">✕</button></div>
    <div class="mut">Unește liniile care se ating în contururi continue și înlocuiește segmentele scurte („punctate”), spline-urile și elipsele cu <b>arce și linii</b>, cu abaterea maximă aleasă.</div>
    <label class="fr"><span>Unire capete — distanță max</span><input id="jTol" type="number" step="0.01" min="0.001" value="0.05"><em class="un">mm</em></label>
@@ -149,7 +168,17 @@ body.mode3 #wrap3{display:block}body.mode3 #wrap{display:none}
    <label class="ck"><input id="jPts" type="checkbox" checked> Elimină punctele izolate</label>
    <label class="fr"><span>Scalare</span><input id="jSc" type="number" step="any" min="0.0001" value="1"><em style="color:var(--mut);font-style:normal">×</em></label>
    <div class="row" style="margin:2px 0 6px"><button class="btn" data-sc="25.4" style="font-size:12px;padding:3px 8px">inch → mm</button><button class="btn" data-sc="10" style="font-size:12px;padding:3px 8px">cm → mm</button><button class="btn" data-sc="1" style="font-size:12px;padding:3px 8px">1:1</button></div>
-   <div class="mut" style="font-size:12px">Se procesează doar straturile vizibile. Kerf, lead-in și micro-joint se setează în CypCut.</div>
+   <details><summary>Opțiuni CAM (kerf, lead-in/out, micro-joint)</summary>
+    <div class="mut" style="font-size:12px">Dacă le pui aici, dezactivează aceleași opțiuni în CypCut ca să nu se aplice de două ori. 0 = oprit.</div>
+    <label class="fr"><span>Kerf (lățime tăietură)</span><input id="cKerf" type="number" step="0.01" min="0" value="0"><em class="un2">mm</em></label>
+    <label class="fr"><span>Lead-in — lungime</span><input id="cLin" type="number" step="0.5" min="0" value="0"><em class="un2">mm</em></label>
+    <label class="fr"><span>Lead-in — tip</span><select id="cLt"><option value="arc">arc (tangent)</option><option value="line">linie (perpendicular)</option></select></label>
+    <label class="fr"><span>Lead-out — lungime</span><input id="cLout" type="number" step="0.5" min="0" value="0"><em class="un2">mm</em></label>
+    <label class="fr"><span>Micro-joint — câte pe piesă</span><input id="cMjN" type="number" step="1" min="0" value="0"></label>
+    <label class="fr"><span>Micro-joint — lățime punte</span><input id="cMjW" type="number" step="0.1" min="0" value="0.5"><em class="un2">mm</em></label>
+    <label class="ck"><input id="cMjH" type="checkbox"> Micro-joint și pe găuri</label>
+   </details>
+   <div class="mut" style="font-size:12px">Se procesează doar straturile vizibile.</div>
    <div id="jres"></div>
    <div class="row" style="flex-wrap:wrap"><button id="jGo" class="btn pri">Aplică</button><button id="jDl" class="btn" hidden>⬇ Descarcă DXF</button><button id="jCp" class="btn" hidden>Copiază DXF</button><button id="jUn" class="btn" hidden>↶ Anulează</button></div>
   </div>
@@ -552,10 +581,11 @@ function nnOrder(list,start){
  while(left.length){let bi=0,bd=Infinity;for(let i=0;i<left.length;i++){const d=Math.hypot(left[i].sp[0]-cur[0],left[i].sp[1]-cur[1]);if(d<bd){bd=d;bi=i;}}const r=left.splice(bi,1)[0];out.push(r);cur=r.ep;}
  return out;
 }
-function joinArcFit(doc,vis,o){
+const SHEET_L='_FOAIE';
+function prepare(doc,vis,o){
  const sc=o.scale||1,S=p=>[p[0]*sc,p[1]*sc];
  let els=[];let srcN=0,srcSegs=0,srcL=0;
- for(const pr of doc.prims){if(!vis(pr.layer)||pr.pt)continue;srcN++;srcSegs+=pr.segs.length;srcL+=pr.segs.filter(s=>s[2]==='L').length;
+ for(const pr of doc.prims){if(!vis(pr.layer)||pr.pt||pr.layer===SHEET_L)continue;srcN++;srcSegs+=pr.segs.length;srcL+=pr.segs.filter(s=>s[2]==='L').length;
   const ch=primChain(pr,o.curves);if(sc!==1)ch.pts=ch.pts.map(S);els.push(...chainElems(ch));}
  let dd={out:els,dups:[],dupLen:0};if(o.dedupe)dd=dedupeElems(els,Math.max(o.joinTol,1e-4));
  const chains=joinChains(dd.out,o.joinTol),res=[],st={srcN,srcSegs,srcL,out:0,closed:0,open:0,arcs:0,lines:0,circles:0,merged:0,dups:dd.dups.length,dupLen:dd.dupLen,ordered:!!o.order};
@@ -564,47 +594,135 @@ function joinArcFit(doc,vis,o){
   if(ch.closed&&ch.bs.length>=8&&ch.bs.every(x=>x===0)){
    const P=ch.pts,n=P.length-1,a=P[0],b=P[Math.floor(n/3)],c=P[Math.floor(2*n/3)],cc=circ3(a[0],a[1],b[0],b[1],c[0],c[1]);
    if(cc&&P.every((q,k)=>{if(Math.abs(Math.hypot(q[0]-cc.cx,q[1]-cc.cy)-cc.r)>o.fitTol)return false;if(k===n)return true;const l=Math.hypot(P[k+1][0]-q[0],P[k+1][1]-q[1]);return l<=2*cc.r&&cc.r-Math.sqrt(cc.r*cc.r-l*l/4)<=o.fitTol;})){
-    res.push({L,closed:true,circle:cc,pts:[[cc.cx+cc.r,cc.cy],[cc.cx-cc.r,cc.cy],[cc.cx+cc.r,cc.cy]],bs:[1,1]});continue;}
+    res.push(circItem(L,cc.cx,cc.cy,cc.r));continue;}
   }
   const r=fitChain(ch,o.fitTol);if(!r.bs.length)continue;
-  let circle=null;
   if(ch.closed&&r.bs.every(b=>b!==0)){const cs=r.bs.map((b,k)=>bulgeCircle(r.pts[k],r.pts[k+1],b)),c0=cs[0];
-   if(cs.every(c=>c&&Math.hypot(c.cx-c0.cx,c.cy-c0.cy)<=o.fitTol&&Math.abs(c.r-c0.r)<=o.fitTol)&&Math.abs(r.bs.reduce((s,b)=>s+4*Math.atan(b),0))>1.9*Math.PI){const n=cs.length;circle={cx:cs.reduce((s,c)=>s+c.cx,0)/n,cy:cs.reduce((s,c)=>s+c.cy,0)/n,r:cs.reduce((s,c)=>s+c.r,0)/n};}}
-  res.push({L,closed:ch.closed,circle,pts:r.pts,bs:r.bs,n:ch.n});
+   if(cs.every(c=>c&&Math.hypot(c.cx-c0.cx,c.cy-c0.cy)<=o.fitTol&&Math.abs(c.r-c0.r)<=o.fitTol)&&Math.abs(r.bs.reduce((s,b)=>s+4*Math.atan(b),0))>1.9*Math.PI){const n=cs.length;res.push(circItem(L,cs.reduce((s,c)=>s+c.cx,0)/n,cs.reduce((s,c)=>s+c.cy,0)/n,cs.reduce((s,c)=>s+c.r,0)/n));continue;}}
+  res.push({L,closed:ch.closed,circle:null,pts:r.pts,bs:r.bs,n:ch.n});
  }
- // adâncime (găuri vs contur exterior), sens și ordine de tăiere
- const cl=res.filter(r=>r.closed),op=res.filter(r=>!r.closed);
- for(const r of cl){r.poly=polyOfPB(r.pts,r.bs);const a=sArea(r.poly);r.area=Math.abs(a);r.sgn=Math.sign(a);r.bb=bbOf(r.poly);const m=r.poly[Math.min(1,r.poly.length-1)];r.tp=[(r.poly[0][0]+m[0])/2,(r.poly[0][1]+m[1])/2];}
- nestDepth(cl);
- let ordered=res;
- if(o.order){
-  for(const r of cl){const want=r.depth%2===0?1:-1;if(!r.circle&&r.sgn&&r.sgn!==want){r.pts.reverse();r.bs=r.bs.reverse().map(b=>-b);}}
-  for(const r of res){r.sp=r.circle?[r.circle.cx+r.circle.r,r.circle.cy]:r.pts[0];r.ep=r.circle?r.sp:r.pts[r.pts.length-1];}
-  ordered=[];let cur=[0,0];
-  const o1=nnOrder(op,cur);ordered.push(...o1);if(o1.length)cur=o1[o1.length-1].ep;
-  const maxD=cl.reduce((m,r)=>Math.max(m,r.depth||0),0);
-  for(let d=maxD;d>=0;d--){const g=nnOrder(cl.filter(r=>(r.depth||0)===d),cur);ordered.push(...g);if(g.length)cur=g[g.length-1].ep;}
+ geomInfo(res);
+ if(o.order)orient(res);
+ st.holes=res.filter(r=>r.closed&&r.depth%2===1).length;st.parts=res.filter(r=>r.closed&&r.depth%2===0).length;
+ return{res,st};
+}
+function circItem(L,cx,cy,r){return{L,closed:true,circle:{cx,cy,r},pts:[[cx+r,cy],[cx-r,cy],[cx+r,cy]],bs:[1,1]};}
+function geomInfo(res){
+ const cl=res.filter(r=>r.closed);
+ for(const r of res){r.poly=polyOfPB(r.pts,r.bs);r.bb=bbOf(r.poly.concat([r.pts[r.pts.length-1]]));}
+ for(const r of cl){const a=sArea(r.poly);r.area=Math.abs(a);r.sgn=Math.sign(a);const m=r.poly[Math.min(1,r.poly.length-1)];r.tp=[(r.poly[0][0]+m[0])/2,(r.poly[0][1]+m[1])/2];}
+ nestDepth(cl);for(const r of res)if(!r.closed)r.depth=-1;
+}
+function revItem(r){r.pts.reverse();r.bs=r.bs.reverse().map(b=>-b);if(r.sgn)r.sgn=-r.sgn;}
+function orient(res){for(const r of res){if(!r.closed)continue;const want=r.depth%2===0?1:-1;if(r.sgn&&r.sgn!==want)revItem(r);}}
+function orderRes(res){
+ for(const r of res){r.sp=r.pts[0];r.ep=r.pts[r.pts.length-1];}
+ const op=res.filter(r=>!r.closed),cl=res.filter(r=>r.closed),out=[];let cur=[0,0];
+ const o1=nnOrder(op,cur);out.push(...o1);if(o1.length)cur=o1[o1.length-1].ep;
+ const maxD=cl.reduce((m,r)=>Math.max(m,r.depth||0),0);
+ for(let d=maxD;d>=0;d--){const g=nnOrder(cl.filter(r=>(r.depth||0)===d),cur);out.push(...g);if(g.length)cur=g[g.length-1].ep;}
+ return out;
+}
+// ---- CAM: kerf, lead-in/out, micro-joint ----
+function polyDense(pts,bs,err){const o=[];for(let k=0;k<bs.length;k++){const a=pts[k],b=pts[k+1];o.push(a);if(bs[k]){const c=bulgeCircle(a,b,bs[k]);if(!c)continue;const a0=Math.atan2(a[1]-c.cy,a[0]-c.cx),sw=4*Math.atan(bs[k]),st=2*Math.acos(Math.max(-1,1-err/c.r)),n=Math.max(2,Math.ceil(Math.abs(sw)/(st||0.1)));for(let i=1;i<n;i++){const t=a0+sw*i/n;o.push([c.cx+c.r*Math.cos(t),c.cy+c.r*Math.sin(t)]);}}}return o;}
+function kerfItem(r,k,fitTol){
+ const d=(r.depth%2===0?1:-1)*k/2;
+ if(r.circle){const nr=r.circle.r+d;if(nr<=0.001)return[];const it=circItem(r.L,r.circle.cx,r.circle.cy,nr);it.depth=r.depth;it.sgn=1;if(r.depth%2===1)revItem(it);return[it];}
+ if(typeof ClipperLib==='undefined')throw new Error('Biblioteca de offset (Clipper) nu s-a încărcat — verifică internetul.');
+ const SC=1e4;let poly=polyDense(r.pts,r.bs,Math.min(fitTol/4,0.01));if(sArea(poly)<0)poly=poly.slice().reverse();
+ const co=new ClipperLib.ClipperOffset(3,0.25);co.AddPath(poly.map(p=>({X:Math.round(p[0]*SC),Y:Math.round(p[1]*SC)})),ClipperLib.JoinType.jtMiter,ClipperLib.EndType.etClosedPolygon);
+ const sol=new ClipperLib.Paths();co.Execute(sol,d*SC);const out=[];
+ for(const path of sol){if(path.length<3)continue;const P=path.map(q=>[q.X/SC,q.Y/SC]);P.push(P[0].slice());
+  const f=fitChain({pts:P,bs:P.slice(1).map(()=>0),sf:P.slice(1).map(()=>1),closed:true},fitTol);
+  const it={L:r.L,closed:true,circle:null,pts:f.pts,bs:f.bs,depth:r.depth};const a=sArea(polyOfPB(it.pts,it.bs));it.sgn=Math.sign(a);const want=r.depth%2===0?1:-1;if(it.sgn!==want)revItem(it);out.push(it);}
+ return out;
+}
+function segInfo(p,q,b){if(!b)return{L:Math.hypot(q[0]-p[0],q[1]-p[1])};const c=bulgeCircle(p,q,b);if(!c)return{L:Math.hypot(q[0]-p[0],q[1]-p[1])};const sw=4*Math.atan(b);return{L:Math.abs(sw)*c.r,c,sw,a0:Math.atan2(p[1]-c.cy,p[0]-c.cx)};}
+function ptAt(p,q,b,inf,f){if(!b||!inf.c)return[p[0]+(q[0]-p[0])*f,p[1]+(q[1]-p[1])*f];const a=inf.a0+inf.sw*f;return[inf.c.cx+inf.c.r*Math.cos(a),inf.c.cy+inf.c.r*Math.sin(a)];}
+function subPath(pts,bs,inf,cum,s0,s1){
+ const P=[],B=[];
+ for(let k=0;k<bs.length;k++){const L=inf[k].L;if(L<=0)continue;const f0=Math.max(0,(s0-cum[k])/L),f1=Math.min(1,(s1-cum[k])/L);if(f1<=f0+1e-12)continue;
+  const p=f0<=0?pts[k]:ptAt(pts[k],pts[k+1],bs[k],inf[k],f0),q=f1>=1?pts[k+1]:ptAt(pts[k],pts[k+1],bs[k],inf[k],f1);
+  if(!P.length)P.push(p);P.push(q);B.push(bs[k]&&inf[k].c?Math.tan(inf[k].sw*(f1-f0)/4):0);}
+ return{pts:P,bs:B};
+}
+function leadMicro(r,cam){
+ if(!r.closed)return[r];
+ const hole=r.depth%2===1,useMJ=cam.mjN>0&&cam.mjW>0&&(!hole||cam.mjHoles),useLead=cam.lin>0||cam.lout>0;
+ if(!useMJ&&!useLead)return[r];
+ const pts=r.pts,bs=r.bs,inf=bs.map((b,k)=>segInfo(pts[k],pts[k+1],b)),cum=[0];for(const i of inf)cum.push(cum[cum.length-1]+i.L);const T=cum[cum.length-1];
+ let pieces=[];
+ if(useMJ&&T>cam.mjN*cam.mjW*4){let s=0;for(let i=0;i<cam.mjN;i++){const c=T*(i+0.5)/cam.mjN;pieces.push(subPath(pts,bs,inf,cum,s,c-cam.mjW/2));s=c+cam.mjW/2;}pieces.push(subPath(pts,bs,inf,cum,s,T));}
+ else pieces=[{pts:pts.map(p=>p.slice()),bs:bs.slice()}];
+ pieces=pieces.filter(p=>p.bs.length);
+ if(useLead&&pieces.length){
+  const P0=pts[0],b0=bs[0];let t;
+  if(!b0||!inf[0].c){const q=pts[1];const l=Math.hypot(q[0]-P0[0],q[1]-P0[1])||1;t=[(q[0]-P0[0])/l,(q[1]-P0[1])/l];}
+  else{const c=inf[0].c,rx=P0[0]-c.cx,ry=P0[1]-c.cy,l=Math.hypot(rx,ry)||1,s=Math.sign(b0);t=[-ry/l*s,rx/l*s];}
+  const nl=[-t[1],t[0]],inter=r.sgn>0?nl:[-nl[0],-nl[1]],w=hole?inter:[-inter[0],-inter[1]];
+  const bw=r.bb?Math.min(r.bb[2]-r.bb[0],r.bb[3]-r.bb[1]):Infinity,maxL=hole?bw*0.4:Infinity;
+  if(cam.lin>0){const L=Math.max(0.05,Math.min(cam.lin,maxL)),f=pieces[0];
+   if(cam.ltype==='arc'){const C=[P0[0]+w[0]*L,P0[1]+w[1]*L],A=[C[0]-t[0]*L,C[1]-t[1]*L],cr=(A[0]-C[0])*(P0[1]-C[1])-(A[1]-C[1])*(P0[0]-C[0]),sw=Math.sign(cr||1)*Math.PI/2;f.pts.unshift(A);f.bs.unshift(Math.tan(sw/4));}
+   else{f.pts.unshift([P0[0]+w[0]*L,P0[1]+w[1]*L]);f.bs.unshift(0);}}
+  if(cam.lout>0){const L=Math.max(0.05,Math.min(cam.lout,maxL)),l=pieces[pieces.length-1],E=l.pts[l.pts.length-1];
+   if(Math.hypot(E[0]-P0[0],E[1]-P0[1])<1e-6){const q=Math.SQRT1_2;l.pts.push([E[0]+(w[0]+t[0])*q*L,E[1]+(w[1]+t[1])*q*L]);l.bs.push(0);}}
  }
- st.holes=cl.filter(r=>r.depth%2===1).length;st.parts=cl.filter(r=>r.depth%2===0).length;
+ return pieces.map(p=>({L:r.L,closed:false,circle:null,pts:p.pts,bs:p.bs,depth:r.depth,cam:true}));
+}
+function applyCAM(list,cam,fitTol){
+ const out=[];
+ for(const r of list){let items=[r];if(cam.kerf>0&&r.closed)items=kerfItem(r,cam.kerf,fitTol);for(const it of items){if(!it.bb){it.poly=polyOfPB(it.pts,it.bs);it.bb=bbOf(it.poly);}out.push(...leadMicro(it,cam));}}
+ return out;
+}
+function camActive(cam){return cam&&(cam.kerf>0||cam.lin>0||cam.lout>0||(cam.mjN>0&&cam.mjW>0));}
+function emitEnts(list,st){
  const ents=[];
- for(const r of ordered){
-  st.out++;r.closed?st.closed++:st.open++;if(r.n>1)st.merged+=r.n;
-  if(r.circle){ents.push({t:'circle',L:r.L,cx:r.circle.cx,cy:r.circle.cy,r:r.circle.r});st.circles++;continue;}
-  for(const b of r.bs)b?st.arcs++:st.lines++;
+ for(const r of list){
+  if(st){st.out++;r.closed?st.closed++:st.open++;if(r.n>1)st.merged+=r.n;}
+  if(r.circle){ents.push({t:'circle',L:r.L,cx:r.circle.cx,cy:r.circle.cy,r:r.circle.r});if(st)st.circles++;continue;}
+  if(st)for(const b of r.bs)b?st.arcs++:st.lines++;
   if(!r.closed&&r.bs.length===1){const p0=r.pts[0],p1=r.pts[1],b=r.bs[0];
    if(!b){ents.push({t:'line',L:r.L,p0,p1});continue;}
    const c=bulgeCircle(p0,p1,b),a0=Math.atan2(p0[1]-c.cy,p0[0]-c.cx),a1=Math.atan2(p1[1]-c.cy,p1[0]-c.cx);
    ents.push({t:'arc',L:r.L,cx:c.cx,cy:c.cy,r:c.r,a0:b>0?a0:a1,a1:b>0?a1:a0});continue;}
   ents.push({t:'poly',L:r.L,pts:r.pts,bs:r.bs,closed:r.closed});
  }
+ return ents;
+}
+function joinArcFit(doc,vis,o){
+ const {res,st}=prepare(doc,vis,o);
+ let list=o.order?orderRes(res):res;
+ if(camActive(o.cam))list=applyCAM(list,o.cam,o.fitTol);
+ const ents=emitEnts(list,st),sc=o.scale||1;
  if(!o.dropPoints)for(const pr of doc.prims)if(pr.pt&&vis(pr.layer))ents.push({t:'point',L:pr.layer,x:pr.p[0]*sc,y:pr.p[1]*sc});
  if(!o.dropText)for(const t of doc.texts)if(vis(t.layer))ents.push({t:'text',L:t.layer,...t,x:t.x*sc,y:t.y*sc,h:t.h*sc});
  const used=new Set(ents.map(e=>e.L)),layers=doc.layers.filter(l=>vis(l.name)&&used.has(l.name));
  return{dxf:writeDXF(ents,layers,o.units!=null?o.units:doc.units),st};
 }
+// ---- Nesting: grupare în piese ----
+function buildParts(res){
+ const roots=res.filter(r=>r.closed&&r.depth%2===0).sort((a,b)=>a.area-b.area),parts=roots.map(r=>({root:r,items:[r],area:r.area}));
+ const pidx=new Map(roots.map((r,i)=>[r,i]));
+ for(const r of res){
+  if(r.closed&&r.depth%2===0)continue;
+  const tp=r.closed?r.tp:r.pts[0];let host=-1;
+  for(let i=0;i<roots.length;i++){const R=roots[i];if(r.closed&&R.area<=r.area)continue;const b=R.bb;if(tp[0]<b[0]||tp[0]>b[2]||tp[1]<b[1]||tp[1]>b[3])continue;if(pip(tp,R.poly)){host=i;break;}}
+  if(host>=0){parts[host].items.push(r);if(r.closed)parts[host].area-=r.area;}
+  else parts.push({root:null,items:[r],area:0});
+ }
+ return parts;
+}
+function xformItem(r,th,tx,ty){
+ const c=Math.cos(th),s=Math.sin(th),T=p=>[p[0]*c-p[1]*s+tx,p[0]*s+p[1]*c+ty];
+ const n={L:r.L,closed:r.closed,depth:r.depth,pts:r.pts.map(T),bs:r.bs.slice(),n:r.n,area:r.area,sgn:r.sgn};
+ if(r.circle){const q=T([r.circle.cx,r.circle.cy]);n.circle={cx:q[0],cy:q[1],r:r.circle.r};}
+ n.poly=polyOfPB(n.pts,n.bs);n.bb=bbOf(n.poly.concat([n.pts[n.pts.length-1]]));
+ if(r.tp)n.tp=T(r.tp);
+ return n;
+}
 // Verificări pentru tăiere laser
 function laserChecks(doc,vis,par){
- const V=doc.prims.filter(p=>isFinite(p.len)&&vis(p.layer)),R={};
+ const V=doc.prims.filter(p=>isFinite(p.len)&&vis(p.layer)&&p.layer!==SHEET_L),R={};
  // dubluri
  let els=[];for(const pr of V){if(pr.pt)continue;els.push(...chainElems(primChain(pr,false)));}
  const dd=dedupeElems(els,0.01);R.dups=dd.dups;R.dupLen=dd.dupLen;
@@ -855,13 +973,14 @@ function toggleMeas(){meas.on=!meas.on;meas.pts=[];meas.hover=null;$('#bMeas').c
 $('#bFit').onclick=()=>mode==='3d'?fit3():fit();
 $('#bMeas').onclick=toggleMeas;
 $('#bInsp').onclick=toggleInsp;
-$('#bJoin').onclick=()=>{$('#jdlg').classList.toggle('open');$$('#jdlg .un').forEach(e=>e.textContent=unit()||'');};
+$('#bJoin').onclick=()=>{$('#jdlg').classList.toggle('open');$('#ndlg').classList.remove('open');$$('#jdlg .un').forEach(e=>e.textContent=unit()||'');};
 $('#jX').onclick=()=>$('#jdlg').classList.remove('open');
 $('#jdlg').addEventListener('click',e=>{if(e.target.dataset.sc)$('#jSc').value=e.target.dataset.sc;});
-$('#jGo').onclick=()=>{
+$('#jGo').onclick=async()=>{
  if(!doc){showErr('Deschide întâi un fișier DXF.');return;}
- const sc=parseFloat($('#jSc').value)||1;
- const o={joinTol:parseFloat($('#jTol').value)||0.05,fitTol:parseFloat($('#fTol').value)||0.05,curves:$('#jCur').checked,dedupe:$('#jDup').checked,order:$('#jOrd').checked,dropText:$('#jTxt').checked,dropPoints:$('#jPts').checked,scale:sc,units:sc!==1?4:null};
+ const sc=parseFloat($('#jSc').value)||1,cm=readCam();
+ if(cm.kerf>0){try{await ensureClipper();}catch(e){showErr(e.message);return;}}
+ const o={cam:cm,joinTol:parseFloat($('#jTol').value)||0.05,fitTol:parseFloat($('#fTol').value)||0.05,curves:$('#jCur').checked,dedupe:$('#jDup').checked,order:$('#jOrd').checked,dropText:$('#jTxt').checked,dropPoints:$('#jPts').checked,scale:sc,units:sc!==1?4:null};
  $('#jres').innerHTML='<span style="color:var(--mut)">Se procesează…</span>';
  setTimeout(()=>{
   try{
@@ -874,7 +993,7 @@ $('#jGo').onclick=()=>{
    const s=r.st,after=doc.prims.filter(p=>p.frag).length,hidden=Object.values(prev.vis).some(v=>v===false);
    $('#jres').innerHTML=`<div>Din <b>${s.srcN}</b> entități (${s.srcSegs} segmente, din care ${s.srcL} drepte) → <b>${s.out}</b> contururi: ${s.closed} închise, ${s.open} deschise.</div>
     <div style="margin-top:4px">Rezultat: <b>${s.arcs}</b> arce, <b>${s.lines}</b> linii, <b>${s.circles}</b> cercuri. (${ms} ms)</div>
-    <div style="margin-top:4px">${s.dups?'Dubluri șterse: <b>'+s.dups+'</b> ('+fmt(s.dupLen)+' mm). ':''}${s.ordered?'Ordine: '+s.holes+' găuri → '+s.parts+' contururi exterioare.':''}${sc!==1?' Scalat ×'+sc+'.':''}</div>
+    <div style="margin-top:4px">${s.dups?'Dubluri șterse: <b>'+s.dups+'</b> ('+fmt(s.dupLen)+' mm). ':''}${s.ordered?'Ordine: '+s.holes+' găuri → '+s.parts+' contururi exterioare.':''}${sc!==1?' Scalat ×'+sc+'.':''}${camActive(o.cam)?' CAM: '+[o.cam.kerf?'kerf '+o.cam.kerf:'',o.cam.lin?'lead-in '+o.cam.lin:'',o.cam.lout?'lead-out '+o.cam.lout:'',o.cam.mjN?o.cam.mjN+' micro-joint':''].filter(Boolean).join(', ')+' (capetele lead/micro-joint apar ca „deschise” — e normal).':''}</div>
     ${hidden?'<div style="color:var(--mut);margin-top:4px">Straturile ascunse nu au fost incluse.</div>':''}
     <div class="v ${after?'bad':'ok'}">${after?'⚠ Au rămas '+after+' contururi punctate — mărește „Precizie arce” și aplică din nou.':'✓ Fără segmente punctate'+(before.frag?' (înainte: '+before.frag+')':'')+'. Gata pentru laser.'}</div>`;
    ['jDl','jCp','jUn'].forEach(i=>$('#'+i).hidden=false);
@@ -1075,6 +1194,108 @@ function drawIssues(s,ox,oy){
  ctx.setLineDash([]);ctx.strokeStyle='#ff4d4f';ctx.lineWidth=2*dpr;
  for(const [x,y] of chk.close){const cx=X(x),cy=Y(y),r=5*dpr;ctx.beginPath();ctx.moveTo(cx-r,cy-r);ctx.lineTo(cx+r,cy+r);ctx.moveTo(cx+r,cy-r);ctx.lineTo(cx-r,cy+r);ctx.stroke();}
 }
+
+// ================= CAM opțiuni + Nesting =================
+let cam={kerf:0,lin:0,ltype:'arc',lout:0,mjN:0,mjW:0.5,mjHoles:false};try{Object.assign(cam,JSON.parse(localStorage.getItem('dxfv-cam')||'{}'));}catch(e){}
+function readCam(){cam={kerf:+$('#cKerf').value||0,lin:+$('#cLin').value||0,ltype:$('#cLt').value,lout:+$('#cLout').value||0,mjN:Math.max(0,Math.round(+$('#cMjN').value||0)),mjW:+$('#cMjW').value||0,mjHoles:$('#cMjH').checked};try{localStorage.setItem('dxfv-cam',JSON.stringify(cam));}catch(e){}return cam;}
+function initCamUI(){$('#cKerf').value=cam.kerf;$('#cLin').value=cam.lin;$('#cLt').value=cam.ltype;$('#cLout').value=cam.lout;$('#cMjN').value=cam.mjN;$('#cMjW').value=cam.mjW;$('#cMjH').checked=cam.mjHoles;}
+let clipP=null;
+function ensureClipper(){if(typeof ClipperLib!=='undefined')return Promise.resolve();if(!clipP)clipP=loadScript('https://cdn.jsdelivr.net/npm/clipper-lib@6.4.2/clipper.js').catch(e=>{clipP=null;throw e;});return clipP;}
+let nest=null,nestPar={W:3000,H:1500,margin:10,gap:5,copies:1,rot:true,cells:400000,applyCam:true};try{Object.assign(nestPar,JSON.parse(localStorage.getItem('dxfv-nest')||'{}'));}catch(e){}
+function rasterPart(part,th,r,gap){
+ const c=Math.cos(th),s=Math.sin(th),R=p=>[p[0]*c-p[1]*s,p[0]*s+p[1]*c];
+ const paths=[];let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+ for(const it of part.items){const P=polyDense(it.pts,it.bs,Math.max(r/4,0.02)).concat([it.pts[it.pts.length-1]]).map(R);paths.push({P,closed:it.closed});for(const q of P){if(q[0]<x0)x0=q[0];if(q[0]>x1)x1=q[0];if(q[1]<y0)y0=q[1];if(q[1]>y1)y1=q[1];}}
+ const pad=gap/2+r*1.5,w=Math.ceil((x1-x0+2*pad)/r)+1,h=Math.ceil((y1-y0+2*pad)/r)+1;
+ const cv2=document.createElement('canvas');cv2.width=w;cv2.height=h;const g=cv2.getContext('2d',{willReadFrequently:true});
+ g.setTransform(1/r,0,0,-1/r,-(x0-pad)/r,(y1+pad)/r);
+ g.beginPath();for(const p of paths)if(p.closed){g.moveTo(p.P[0][0],p.P[0][1]);for(const q of p.P)g.lineTo(q[0],q[1]);g.closePath();}
+ g.fillStyle='#000';g.fill('evenodd');
+ g.lineWidth=gap+r*1.5;g.lineJoin='round';g.lineCap='round';g.strokeStyle='#000';
+ g.beginPath();for(const p of paths){g.moveTo(p.P[0][0],p.P[0][1]);for(const q of p.P)g.lineTo(q[0],q[1]);if(p.closed)g.closePath();}g.stroke();
+ const D=g.getImageData(0,0,w,h).data,spans=[];let cells=0;
+ for(let j=0;j<h;j++){const row=h-1-j,sp=[];let a=-1;for(let x=0;x<w;x++){const on=D[(row*w+x)*4+3]>0;if(on&&a<0)a=x;if(!on&&a>=0){sp.push([a,x-1]);cells+=x-a;a=-1;}}if(a>=0){sp.push([a,w-1]);cells+=w-a;}spans[j]=sp;}
+ const ord=[];const m=h>>1;for(let k=0;k<h;k++){const j=k%2?m+((k+1)>>1):m-(k>>1);if(j>=0&&j<h)ord.push(j);}for(let j=0;j<h;j++)if(!ord.includes(j))ord.push(j);
+ return{w,h,spans,ord:ord.filter(j=>spans[j].length),ox:x0-pad,oy:y0-pad,cells,th};
+}
+function newSheet(Wc,Hc,r,W,H,m){
+ const occ=new Uint8Array(Wc*Hc),ps=new Int32Array(Hc*(Wc+1));
+ for(let y=0;y<Hc;y++)for(let x=0;x<Wc;x++)if(x*r<m||(x+1)*r>W-m||y*r<m||(y+1)*r>H-m)occ[y*Wc+x]=1;
+ const S={occ,ps,Wc,Hc,parts:[],area:0};for(let y=0;y<Hc;y++)rowPS(S,y);return S;
+}
+function rowPS(S,y){const o=y*(S.Wc+1),b=y*S.Wc;let s=0;S.ps[o]=0;for(let x=0;x<S.Wc;x++){s+=S.occ[b+x];S.ps[o+x+1]=s;}}
+function fits(S,P,X,Y){const W1=S.Wc+1;for(const j of P.ord){const o=(Y+j)*W1+X;for(const sp of P.spans[j])if(S.ps[o+sp[1]+1]-S.ps[o+sp[0]]>0)return false;}return true;}
+function findPos(S,P,bound){for(let X=0;X+P.w<=S.Wc&&X*S.Hc<=bound;X++)for(let Y=0;Y+P.h<=S.Hc;Y++){if(X*S.Hc+Y>bound)return null;if(fits(S,P,X,Y))return[X,Y];}return null;}
+function placeOn(S,P,X,Y){for(let j=0;j<P.h;j++){const b=(Y+j)*S.Wc+X;for(const [a,c] of P.spans[j])for(let x=a;x<=c;x++)S.occ[b+x]=1;rowPS(S,Y+j);}}
+async function nestRun(o,onProg){
+ const {res}=prepare(doc,isVis,{joinTol:0.05,fitTol:0.05,curves:true,dedupe:true,order:true});
+ const base=buildParts(res).filter(p=>p.items.length);
+ const list=[];for(let k=0;k<o.copies;k++)for(const p of base)list.push(p);
+ const bbA=p=>{const b=p.items[0].bb;return(b[2]-b[0])*(b[3]-b[1]);};list.sort((a,b)=>bbA(b)-bbA(a));
+ const r=Math.max(0.2,Math.sqrt(o.W*o.H/o.cells)),Wc=Math.ceil(o.W/r),Hc=Math.ceil(o.H/r),m=Math.max(0,o.margin-o.gap/2);
+ const rots=o.rot?[0,Math.PI/2,Math.PI,3*Math.PI/2]:[0],cache=new Map(),sheets=[],unplaced=[];
+ for(let i=0;i<list.length;i++){
+  const part=list[i];if(!cache.has(part))cache.set(part,rots.map(th=>rasterPart(part,th,r,o.gap)));
+  const rs=cache.get(part);let done=false;
+  for(const S of sheets.concat([null])){
+   const SS=S||newSheet(Wc,Hc,r,o.W,o.H,m);let best=null,bound=Infinity;
+   for(const P of rs){if(P.w>Wc||P.h>Hc)continue;const q=findPos(SS,P,bound);if(q){const k=q[0]*Hc+q[1];if(k<bound){bound=k;best=[P,q];}}}
+   if(best){const [P,[X,Y]]=best;placeOn(SS,P,X,Y);SS.parts.push({part,th:P.th,tx:X*r-P.ox,ty:Y*r-P.oy});SS.area+=part.area;if(!S)sheets.push(SS);done=true;break;}
+   if(!S)break;
+  }
+  if(!done)unplaced.push(part);
+  if(onProg&&i%3===0){onProg(i+1,list.length,sheets.length);await new Promise(z=>setTimeout(z,0));}
+ }
+ const out=sheets.map(S=>{const items=[];for(const pl of S.parts)for(const it of pl.part.items)items.push(xformItem(it,pl.th,pl.tx,pl.ty));return{items,area:S.area,n:S.parts.length};});
+ return{sheets:out,unplaced:unplaced.length,r,total:list.length};
+}
+function sheetDXF(sh,o,withRect,ox){
+ let list=orderRes(sh.items.map(it=>ox?xformItem(it,0,ox,0):it));
+ if(o.applyCam&&camActive(cam))list=applyCAM(list,cam,0.05);
+ const ents=emitEnts(list,null);
+ if(withRect){const x=ox||0;ents.push({t:'poly',L:SHEET_L,pts:[[x,0],[x+o.W,0],[x+o.W,o.H],[x,o.H],[x,0]],bs:[0,0,0,0],closed:true});}
+ return ents;
+}
+function nestDXF(n,o,idx){
+ const lay=doc.layers.filter(l=>isVis(l.name)&&l.name!==SHEET_L);let ents=[];
+ if(idx==null){n.sheets.forEach((sh,k)=>{ents=ents.concat(sheetDXF(sh,o,true,k*(o.W+100)));});lay.push({name:SHEET_L,color:'#808080'});}
+ else ents=sheetDXF(n.sheets[idx],o,false,0);
+ const used=new Set(ents.map(e=>e.L));return writeDXF(ents,lay.filter(l=>used.has(l.name)),4);
+}
+function download(text,name){let fr=false;try{fr=window.self!==window.top;}catch(e){fr=true;}if(fr){showErr('Aici descărcarea DXF nu e permisă — deschide site-ul 2d3dviewer.iskipper123.workers.dev sau folosește „Copiază”.');return;}const b=new Blob([text],{type:'application/dxf'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000);}
+function initNestUI(){for(const k of ['W','H','margin','gap','copies'])$('#n_'+k).value=nestPar[k];$('#n_rot').checked=nestPar.rot;$('#n_cells').value=nestPar.cells;$('#n_cam').checked=nestPar.applyCam;}
+$('#bNest').onclick=()=>{initNestUI();$('#ndlg').classList.toggle('open');$('#jdlg').classList.remove('open');};
+$('#nX').onclick=()=>$('#ndlg').classList.remove('open');
+$('#nGo').onclick=async()=>{
+ if(!doc){showErr('Deschide întâi un fișier DXF.');return;}
+ for(const k of ['W','H','margin','gap','copies'])nestPar[k]=Math.max(0,+$('#n_'+k).value||0);nestPar.copies=Math.max(1,Math.round(nestPar.copies));nestPar.rot=$('#n_rot').checked;nestPar.cells=+$('#n_cells').value;nestPar.applyCam=$('#n_cam').checked;
+ try{localStorage.setItem('dxfv-nest',JSON.stringify(nestPar));}catch(e){}
+ if(nestPar.W<=0||nestPar.H<=0){showErr('Dimensiunea foii nu e validă.');return;}
+ const el=$('#nres');el.innerHTML='<span style="color:var(--mut)">Se așază…</span>';$('#nGo').disabled=true;
+ try{
+  if(nestPar.applyCam&&cam.kerf>0)await ensureClipper();
+  const prev={text:curText,name:fileName,ver:fileVer,vis:{...vis}},t0=performance.now();
+  const n=await nestRun(nestPar,(i,t,s)=>{el.innerHTML=`<span style="color:var(--mut)">Piesa ${i} / ${t} · ${s} foi…</span>`;});
+  if(!n.sheets.length){el.innerHTML=`<div class="v bad">Nicio piesă nu încape pe foaie (${n.unplaced} prea mari) sau nu există contururi închise.</div>`;return;}
+  nest={n,o:{...nestPar}};
+  const nm=fileName.replace(/(_arce|_nesting)?(\.dxf)?$/i,'')+'_nesting.dxf';
+  loadText(nestDXF(n,nestPar,null),nm,'AC1009');undoJ=prev;fit();
+  const A=nestPar.W*nestPar.H;
+  el.innerHTML=`<div><b>${n.total-n.unplaced}</b> din ${n.total} piese pe <b>${n.sheets.length}</b> ${n.sheets.length>1?'foi':'foaie'} ${nestPar.W}×${nestPar.H} mm. (${Math.round(performance.now()-t0)} ms, grilă ${fmt(n.r)} mm)</div>
+   ${n.unplaced?`<div class="v bad">${n.unplaced} piese nu încap pe foaie.</div>`:''}
+   <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">${n.sheets.map((s,k)=>`<button class="btn" data-sh="${k}">⬇ Foaia ${k+1} · ${s.n} piese · ${Math.round(s.area/A*100)}%</button>`).join('')}</div>
+   <div class="row" style="margin-top:6px"><button class="btn" data-shc="1">Copiază foaia 1</button><button class="btn" data-und="1">↶ Anulează</button></div>
+   <div style="color:var(--mut);font-size:12px;margin-top:4px">Foile apar alăturat, conturul foii pe stratul ${SHEET_L} (nu-l tăia). Fiecare foaie se descarcă separat, cu originea în colțul stânga-jos${nestPar.applyCam&&camActive(cam)?' și cu opțiunile CAM aplicate':''}.</div>`;
+ }catch(e){console.error(e);el.innerHTML='<div class="v bad">Eroare: '+esc(e.message)+'</div>';}
+ finally{$('#nGo').disabled=false;}
+};
+$('#ndlg').addEventListener('click',async e=>{
+ const d=e.target.dataset;if(!nest)return;
+ if(d.sh!=null){const k=+d.sh;download(nestDXF(nest.n,nest.o,k),fileName.replace(/(_nesting)?(\.dxf)?$/i,'')+'_foaia'+(k+1)+'.dxf');}
+ if(d.shc){try{await navigator.clipboard.writeText(nestDXF(nest.n,nest.o,0));e.target.textContent='✓ Copiat';}catch(_){showErr('Nu pot copia.');}}
+ if(d.und&&undoJ){const u=undoJ;loadText(u.text,u.name,u.ver);vis=u.vis;undoJ=null;nest=null;classify();renderSide();fit();$('#nres').innerHTML='<span style="color:var(--mut)">Anulat.</span>';}
+});
+initCamUI();
 
 function sampleDXF(){
  const o=[],P=(...a)=>{for(let i=0;i<a.length;i+=2)o.push(a[i],a[i+1]);};
