@@ -86,6 +86,8 @@ select.btn option{background:var(--panel);color:var(--tx)}
 #wrap3{flex:1;position:relative;min-width:0;overflow:hidden;display:none}
 body.mode3 #wrap3{display:block}body.mode3 #wrap{display:none}
 #wrap3 canvas{touch-action:none}
+#note3{position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);font-size:12px;color:var(--mut);background:color-mix(in srgb,var(--panel) 85%,transparent);padding:3px 7px;border-radius:6px;pointer-events:none;z-index:1}
+#note3:empty{display:none}
 .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;pointer-events:none;z-index:2}
 .empty .box{pointer-events:auto;text-align:center;border:2px dashed var(--line);border-radius:14px;padding:28px 24px;max-width:420px;background:color-mix(in srgb,var(--panel) 70%,transparent)}
 .empty p{color:var(--mut);margin:8px 0 16px}
@@ -189,8 +191,10 @@ body.mode3 #wrap3{display:block}body.mode3 #wrap{display:none}
    <div style="font-size:34px">🧊</div>
    <b>Trage un fișier 3D aici</b>
    <p>STL, OBJ, PLY, GLB / glTF, 3MF — se deschide local, în browser.</p>
+   <p id="int3" style="color:#e0a040" hidden></p>
    <div class="row"><label class="btn pri" for="file">Deschide fișier</label><button id="bDemo3">Exemplu</button></div>
   </div></div>
+  <div id="note3"></div>
   <div id="load3" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:20px;color:var(--mut);background:var(--bg);z-index:3;pointer-events:none"></div>
  </div>
  <aside id="side"></aside>
@@ -1319,12 +1323,13 @@ function sampleDXF(){
  return o.join('\n');
 }
 // ================= 3D =================
-let T3=null,m3=null,threeP=null,r3=0;
+let T3=null,m3=null,threeP=null,r3=0,busy3=false;
 const CDN='https://cdn.jsdelivr.net/npm/three@0.128.0/';
 function setMode(m){
  mode=m;document.body.classList.toggle('mode3',m==='3d');
  $('#t2').classList.toggle('on',m==='2d');$('#t3').classList.toggle('on',m==='3d');
- if(m==='3d'){if(!T3)status3('Se încarcă motorul 3D…');ensure3D().then(()=>{status3('');resize3();render3();}).catch(e=>status3('⚠️ '+e.message,true));}
+ try{const h=m==='3d'?'#3d':'';if(location.hash!==h)history.replaceState(null,'',h||location.pathname+location.search);}catch(e){} // la reîncărcare rămâne în același mod
+ if(m==='3d'){if(!T3&&!busy3)status3('Se încarcă motorul 3D…');ensure3D().then(()=>{if(!busy3)status3('');resize3();render3();}).catch(e=>status3('⚠️ '+e.message,true));}
  renderSide();
 }
 $('#t2').onclick=()=>setMode('2d');$('#t3').onclick=()=>setMode('3d');
@@ -1345,7 +1350,7 @@ function init3(){
  const el=$('#wrap3');
  let renderer;try{renderer=new THREE.WebGLRenderer({antialias:true});}catch(e){throw new Error('Browserul nu suportă WebGL — modul 3D nu poate rula aici.');}
  renderer.setPixelRatio(Math.min(2,devicePixelRatio||1));renderer.outputEncoding=THREE.sRGBEncoding;
- el.appendChild(renderer.domElement);
+ el.appendChild(renderer.domElement);renderer.domElement.addEventListener('webglcontextrestored',render3);
  const scene=new THREE.Scene();
  const camera=new THREE.PerspectiveCamera(40,1,0.01,1e7);camera.up.set(0,0,1);camera.position.set(200,-200,160);
  const controls=new THREE.OrbitControls(camera,renderer.domElement);controls.screenSpacePanning=true;controls.addEventListener('change',render3);
@@ -1374,16 +1379,401 @@ function parse3(buf,ext){
   }catch(e){rej(e);}
  });
 }
-async function load3D(f,ext){
- setMode('3d');status3('Se încarcă '+f.name+'…');
- try{await ensure3D();const buf=await f.arrayBuffer();show3(await parse3(buf,ext),f.name,ext);status3('');}
- catch(e){console.error(e);status3('⚠️ Eroare 3D: '+e.message,true);}
+// ---------- modele 3D mari: citire pe bucăți, cu memorie puțină
+// Rulează într-un worker, de aceea nu folosește nimic din afara funcției. Întoarce tablouri gata de afișat + măsurile din fișierul complet.
+function bigCore(){
+ const CH=8e6,F=new Float32Array(3),I=new Int32Array(F.buffer),bad=m=>{throw new Error(m);};
+ // Plasă cu cel mult maxV vârfuri. Întâi unește doar vârfurile identice; când nu mai încap, le grupează pe cele vecine în celule tot mai mari.
+ function Mesh(maxV,col){
+  const maxT=Math.floor(maxV*2.1),mask=2**Math.ceil(Math.log2(maxV*2))-1,tab=new Int32Array(mask+1),
+   kx=new Int32Array(maxV),ky=new Int32Array(maxV),kz=new Int32Array(maxV),cnt=new Uint32Array(maxV),
+   P=new Float32Array(maxV*3),C=col?new Float32Array(maxV*3):null,T=new Uint32Array(maxT*3),K=new Float32Array(9);
+  let nV=0,nT=0,s=0,inv=0,n=0,area=0,vol=0,edge=0,rx=0,ry=0,rz=0,sx=0,sy=0,sz=0,x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+  // vârful (sau celula) în care cade punctul; w = câte puncte reprezintă, k = locul culorii în K
+  function vid(x,y,z,w,k){
+   let a,b,c;
+   if(s){a=Math.floor(x*inv);b=Math.floor(y*inv);c=Math.floor(z*inv);}
+   else{F[0]=x+0;F[1]=y+0;F[2]=z+0;a=I[0];b=I[1];c=I[2];if(C)c^=Math.imul((K[k]*255|0)+(K[k+1]*255|0)*256+(K[k+2]*255|0)*65536+1,0x9E3779B1);}
+   let h=Math.imul(a^a>>>15,0x2c1b3c6d)+Math.imul(b^b>>>13,0x297a2d39)+Math.imul(c^c>>>14,0x1b56c4e9)|0,j;
+   h=Math.imul(h^h>>>15,0x85ebca6b);h=(h^h>>>13)&mask;
+   while((j=tab[h]-1)>=0){
+    if(kx[j]===a&&ky[j]===b&&kz[j]===c){
+     const m=cnt[j]+=w;
+     if(s){const f=w/m,q=j*3;P[q]+=(x-P[q])*f;P[q+1]+=(y-P[q+1])*f;P[q+2]+=(z-P[q+2])*f;
+      if(C){C[q]+=(K[k]-C[q])*f;C[q+1]+=(K[k+1]-C[q+1])*f;C[q+2]+=(K[k+2]-C[q+2])*f;}}
+     return j;
+    }
+    h=h+1&mask;
+   }
+   j=nV++;tab[h]=nV;kx[j]=a;ky[j]=b;kz[j]=c;cnt[j]=w;
+   const q=j*3;P[q]=x;P[q+1]=y;P[q+2]=z;if(C){C[q]=K[k];C[q+1]=K[k+1];C[q+2]=K[k+2];}
+   return j;
+  }
+  function coarsen(){
+   const R=Math.max(1,M.total()/Math.max(1,n))||1,map=new Int32Array(nV),k0=C&&K.slice();
+   do{
+    if(s)s*=Math.min(1.5,Math.max(1.15,Math.sqrt(1.1*R)));
+    else s=Math.max(edge>0?.8*edge/n*Math.sqrt(1.25*R):Math.hypot(x1-x0,y1-y0,z1-z0)/4096,Math.max(-x0,x1,-y0,y1,-z0,z1)/2**23,1e-30);
+    inv=1/s;tab.fill(0);const v=nV;nV=0;
+    for(let i=0;i<v;i++){const q=i*3;if(C){K[0]=C[q];K[1]=C[q+1];K[2]=C[q+2];}map[i]=vid(P[q],P[q+1],P[q+2],cnt[i],0);}
+    let t=0;for(let i=0,e=nT*3;i<e;i+=3){const a=map[T[i]],b=map[T[i+1]],c=map[T[i+2]];if(a!==b&&b!==c&&a!==c){T[t]=a;T[t+1]=b;T[t+2]=c;t+=3;}}
+    nT=t/3;
+   }while(nV>maxV*.85||nT>maxT*.85);
+   if(C)K.set(k0);
+  }
+  // unește vârfurile vecine rămase prea aproape unul de altul (altfel apar așchii vizibile ca puncte întunecate)
+  function clean(){
+   const L=(.65*s)**2,to=new Int32Array(nV).fill(-1);
+   const e=(a,b)=>{if(to[a]!==-1||to[b]!==-1)return;const i=a*3,j=b*3,x=P[i]-P[j],y=P[i+1]-P[j+1],z=P[i+2]-P[j+2];if(x*x+y*y+z*z<L){const w=cnt[b]/(cnt[a]+cnt[b]);P[i]-=x*w;P[i+1]-=y*w;P[i+2]-=z*w;to[a]=-2;to[b]=a;}};
+   for(let i=0,n=nT*3;i<n;i+=3){e(T[i],T[i+1]);e(T[i+1],T[i+2]);e(T[i+2],T[i]);}
+   let t=0;for(let i=0,n=nT*3;i<n;i+=3){let a=T[i],b=T[i+1],c=T[i+2];if(to[a]>=0)a=to[a];if(to[b]>=0)b=to[b];if(to[c]>=0)c=to[c];if(a!==b&&b!==c&&a!==c){T[t]=a;T[t+1]=b;T[t+2]=c;t+=3;}}
+   nT=t/3;
+  }
+  const box=(x,y,z)=>{if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z;};
+  const M={K,col:!!C,total:()=>n,count:()=>n,
+   tri(ax,ay,az,bx,by,bz,cx,cy,cz){
+    const e=ax+ay+az+bx+by+bz+cx+cy+cz;if(e-e!==0)return; // coordonate stricate (NaN / infinit)
+    if(!n++){rx=ax;ry=ay;rz=az;}
+    box(ax,ay,az);box(bx,by,bz);box(cx,cy,cz);
+    const ux=bx-ax,uy=by-ay,uz=bz-az,vx=cx-ax,vy=cy-ay,vz=cz-az,nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,a2=Math.sqrt(nx*nx+ny*ny+nz*nz);
+    area+=a2;edge+=Math.sqrt(a2);vol+=(ax-rx)*nx+(ay-ry)*ny+(az-rz)*nz;sx+=nx;sy+=ny;sz+=nz;
+    if(nV+3>maxV||nT>=maxT)coarsen();
+    const a=vid(ax,ay,az,1,0),b=vid(bx,by,bz,1,3),c=vid(cx,cy,cz,1,6);
+    if(a!==b&&b!==c&&a!==c){const q=nT++*3;T[q]=a;T[q+1]=b;T[q+2]=c;}
+   },
+   pt(x,y,z){if(x-x!==0||y-y!==0||z-z!==0)return;n++;box(x,y,z);if(nV>=maxV)coarsen();vid(x,y,z,1,0);},
+   done(verts){
+    if(!nV)bad('Nu am găsit geometrie în fișier.');
+    if(s&&nT)clean();
+    let c=null;if(C){c=new Uint8Array(nV*4);for(let i=0;i<nV;i++){for(let k=0;k<3;k++)c[i*4+k]=Math.max(0,Math.min(255,Math.round(C[i*3+k]*255)));c[i*4+3]=255;}}
+    return{pos:P.buffer,idx:T.buffer,col:c&&c.buffer,nV,nT,less:s>0,box:[x0,y0,z0,x1,y1,z1],tris:nT?n:0,verts,area:area/2,vol:[vol,rx,ry,rz,sx,sy,sz]};
+   }};
+  return M;
+ }
+ // eliberează pe loc o bucată deja citită; altfel Safari strânge zeci de bucăți până să facă curățenie
+ let mc=null;
+ const free=b=>{try{if(b.transfer)b.transfer(0);else{if(!mc){mc=new MessageChannel();mc.port2.close();}mc.port1.postMessage(0,[b]);}}catch(e){}};
+ // Citire pe rând: în memorie stă doar bucata curentă, iar următoarea se cere în avans.
+ function Reader(file,p){
+  const get=()=>{if(p>=file.size)return null;const b=file.slice(p,p+CH).arrayBuffer();b.catch(()=>{});return b;};
+  let nx=get(),W=new Uint8Array(Math.min(file.size,CH+65536));
+  const r={u:W.subarray(0,0),o:0,pos:()=>p-r.u.length+r.o,more:async()=>{
+   if(!nx)return false;
+   const b=await nx,n=b.byteLength,k=r.u.length-r.o;p+=n;nx=get();
+   if(k+n>W.length){const w=new Uint8Array((k+n)*1.5);w.set(r.u.subarray(r.o));W=w;}else if(k)W.copyWithin(0,r.o,r.o+k);
+   W.set(new Uint8Array(b),k);free(b);r.u=W.subarray(0,k+n);r.o=0;return true;
+  }};
+  return r;
+ }
+ // blocuri de text tăiate la capăt de linie: [octeți, poziția de început în fișier]
+ async function*text(file,p){
+  const r=Reader(file,p);
+  while(await r.more()){const e=r.u.lastIndexOf(10)+1;if(e){yield[r.u.subarray(0,e),r.pos()];r.o=e;}}
+  if(r.o<r.u.length){const z=new Uint8Array(r.u.length-r.o+1);z.set(r.u.subarray(r.o));z[z.length-1]=10;yield[z,r.pos()];}
+ }
+ // număr din text; q = poziția de după el
+ let q=0;
+ function num(u,p){
+  let c=u[p];while(c===32||c===9||c===13)c=u[++p];
+  let g=1;if(c===45){g=-1;c=u[++p];}else if(c===43)c=u[++p];
+  let m=0,e=0,d=0;
+  while(c>=48&&c<=57){if(m<9e14)m=m*10+c-48;else e++;c=u[++p];d++;}
+  if(c===46){c=u[++p];while(c>=48&&c<=57){if(m<9e14){m=m*10+c-48;e--;}c=u[++p];d++;}}
+  if(!d){while(u[p]>32)p++;q=p;return NaN;}
+  if(c===101||c===69){c=u[++p];let z=1,x=0;if(c===45){z=-1;c=u[++p];}else if(c===43)c=u[++p];while(c>=48&&c<=57){x=x*10+c-48;c=u[++p];}e+=z*x;}
+  q=p;return g*(e<0?m/10**-e:e?m*10**e:m);
+ }
+ // depozit de vârfuri pe blocuri (fără copieri la creștere)
+ function Store(){const B=[];let n=0;return{n:()=>n,add(x,y,z){const k=n&262143;if(!k)B.push(new Float32Array(786432));const a=B[B.length-1];a[k*3]=x;a[k*3+1]=y;a[k*3+2]=z;n++;},g:(i,k)=>B[i>>18][(i&262143)*3+k],clear(){B.length=0;n=0;}};}
+ const face=(M,V,W,a,b,c)=>{
+  const n=V.n();if(!(a>=0&&b>=0&&c>=0&&a<n&&b<n&&c<n))return;
+  if(W){const K=M.K;for(let k=0;k<3;k++){K[k]=W.g(a,k);K[3+k]=W.g(b,k);K[6+k]=W.g(c,k);}}
+  M.tri(V.g(a,0),V.g(a,1),V.g(a,2),V.g(b,0),V.g(b,1),V.g(b,2),V.g(c,0),V.g(c,1),V.g(c,2));
+ };
+ const points=(M,V,W)=>{const n=V.n();M.total=()=>n;for(let i=0;i<n;i++){if(W)for(let k=0;k<3;k++)M.K[k]=W.g(i,k);M.pt(V.g(i,0),V.g(i,1),V.g(i,2));}};
+
+ async function stl(file,maxV,prog){
+  const size=file.size,h=new Uint8Array(await file.slice(0,Math.min(size,1024)).arrayBuffer()),hd=new DataView(h.buffer),N=size>=84?hd.getUint32(80,true):0;
+  let bin=size===84+N*50;
+  if(!bin){const t=String.fromCharCode(...h.subarray(0,10)).toLowerCase(),i=t.indexOf('solid');bin=size>=84&&(i<0||i>4||h.includes(0));}
+  if(!bin){
+   const M=Mesh(maxV),v=new Float64Array(9);let k=0,at=0;M.total=()=>M.count()*size/Math.max(1,at);
+   for await(const[u,p]of text(file,0)){
+    const e=u.length;
+    for(let i=0;i<e;){
+     const c=u[i];if(c<=32){i++;continue;}
+     if(c===118||c===86){while(u[i]>32)i++;v[k]=num(u,i);v[k+1]=num(u,q);v[k+2]=num(u,q);i=q;k+=3;if(k===9){at=p+i;M.tri(v[0],v[1],v[2],v[3],v[4],v[5],v[6],v[7],v[8]);k=0;}}
+     else{if(c===102||c===70||c===111||c===79)k=0;while(u[i]>32)i++;}
+    }
+    prog((p+e)/size);
+   }
+   return M.done(M.count()*3);
+  }
+  const n=Math.min(N,Math.floor((size-84)/50));let D=null; // culori pe fețe (antet „COLOR=”)
+  for(let i=0;i<70;i++)if(hd.getUint32(i)===0x434F4C4F&&h[i+4]===0x52&&h[i+5]===0x3D)D=[h[i+6]/255,h[i+7]/255,h[i+8]/255];
+  const M=Mesh(maxV,!!D),r=Reader(file,84),K=M.K;let i=0;M.total=()=>n;
+  while(i<n&&await r.more()){
+   const u=r.u,d=new DataView(u.buffer,u.byteOffset,u.length);let o=r.o;
+   for(const e=u.length-50;i<n&&o<=e;i++,o+=50){
+    if(D){const c=d.getUint16(o+48,true),own=!(c&0x8000);for(let k=0;k<3;k++)K[k]=K[k+3]=K[k+6]=own?(c>>5*k&31)/31:D[k];}
+    M.tri(d.getFloat32(o+12,true),d.getFloat32(o+16,true),d.getFloat32(o+20,true),d.getFloat32(o+24,true),d.getFloat32(o+28,true),d.getFloat32(o+32,true),d.getFloat32(o+36,true),d.getFloat32(o+40,true),d.getFloat32(o+44,true));
+   }
+   r.o=o;prog(i/n);
+  }
+  return M.done(M.count()*3);
+ }
+
+ async function obj(file,maxV,prog){
+  const size=file.size,V=Store(),W=Store();let M=null,first=-1,at=0;
+  for await(const[u,p]of text(file,0)){
+   const e=u.length;
+   for(let i=0;i<e;){
+    let c=u[i];while(c===32||c===9)c=u[++i];
+    const c1=u[i+1],sp=c1===32||c1===9;
+    if(c===118&&sp){
+     const x=num(u,i+1),y=num(u,q),z=num(u,q),r=num(u,q),g=num(u,q),b=num(u,q);V.add(x,y,z);
+     if(b===b){while(W.n()<V.n()-1)W.add(1,1,1);W.add(r,g,b);}else if(W.n())W.add(1,1,1);
+    }else if(c===102&&sp){
+     if(!M){first=p+i;M=Mesh(maxV,W.n()>0);M.total=()=>M.count()*(size-first)/Math.max(1,at-first);}
+     at=p+i;let f=0,a=0,b=0,j=i+1;const n=V.n();
+     while(j<e){
+      c=u[j];if(c===32||c===9||c===13){j++;continue;}
+      if(c===92&&u[j+1]<32){j+=u[j+1]===13?3:2;continue;} // „\\” la capăt: rândul continuă
+      if(c===10)break;
+      const neg=c===45;let x=0;if(neg)j++;while(u[j]>=48&&u[j]<=57)x=x*10+u[j++]-48;while(u[j]>32)j++; // sare „/vt/vn”
+      x=neg?n-x:x-1;
+      if(f>1)face(M,V,M.col?W:null,a,b,x);else if(!f)a=x;
+      b=x;f++;
+     }
+     i=j;
+    }
+    while(i<e&&u[i]!==10)i++;i++;
+   }
+   prog((p+e)/size);
+  }
+  if(!M){M=Mesh(maxV,W.n()>0);points(M,V,W.n()?W:null);return M.done(V.n());}
+  return M.done(M.count()*3);
+ }
+ async function ply(file,maxV,prog){
+  const size=file.size,m=/^ply[\s\S]*?end_header\r?\n/.exec(new TextDecoder('latin1').decode(await file.slice(0,262144).arrayBuffer()));if(!m)bad('Antet PLY invalid.');
+  const E=[];let fmt='';
+  for(const l of m[0].split('\n')){const w=l.trim().split(/\s+/);if(w[0]==='format')fmt=w[1];else if(w[0]==='element')E.push({n:w[1],c:+w[2],p:[]});else if(w[0]==='property')E[E.length-1].p.push(w[1]==='list'?{l:w[2],t:w[3],n:w[4]}:{t:w[1],n:w[2]});}
+  const le=fmt!=='binary_big_endian',ty=t=>{ // [mărime, citire]
+   const i=['char','uchar','short','ushort','int','uint','float','double','int8','uint8','int16','uint16','int32','uint32','float32','float64'].indexOf(t);if(i<0)bad('PLY: tip necunoscut „'+t+'”.');
+   return[[1,(d,o)=>d.getInt8(o)],[1,(d,o)=>d.getUint8(o)],[2,(d,o)=>d.getInt16(o,le)],[2,(d,o)=>d.getUint16(o,le)],[4,(d,o)=>d.getInt32(o,le)],[4,(d,o)=>d.getUint32(o,le)],[4,(d,o)=>d.getFloat32(o,le)],[8,(d,o)=>d.getFloat64(o,le)]][i%8];};
+  const V=Store(),W=Store(),r=Reader(file,m[0].length),asc=fmt==='ascii';let M=null;
+  for(const el of E){
+   let st=0;const ps=el.p.map(p=>{const x={n:p.n,t:p.t,o:st,z:ty(p.t),l:p.l&&ty(p.l)};st+=x.z[0];return x;}),fx=!ps.some(p=>p.l),ix=n=>ps.findIndex(p=>p.n===n&&!p.l);
+   const vx=['x','y','z'].map(ix),cx=['red','green','blue'].map(ix),col=cx.every(i=>i>=0),isV=el.n==='vertex',vi=el.n==='face'?ps.findIndex(p=>p.l&&/^vertex_ind/.test(p.n)):-1;
+   if(isV&&(vx.some(i=>i<0)||!asc&&!fx))bad('PLY: vârfuri fără coordonate x, y, z.');
+   const cd=col?/^u?short|int16/.test(ps[cx[0]].t)?65535:/float|double/.test(ps[cx[0]].t)?1:255:1,S=new Float64Array(ps.length),L=[];let i=0;
+   if(vi>=0){M=Mesh(maxV,W.n()>0);M.total=()=>M.count()*el.c/Math.max(1,i);}
+   const put=k=>{const w=M.col?W:null;if(k===4){face(M,V,w,L[0],L[1],L[3]);face(M,V,w,L[1],L[2],L[3]);}else for(let j=2;j<k;j++)face(M,V,w,L[0],L[j-1],L[j]);};
+   while(i<el.c){
+    const u=r.u,d=new DataView(u.buffer,u.byteOffset,u.length);let o=r.o,e=u.length;
+    if(asc){
+     e=u.lastIndexOf(10)+1;
+     while(i<el.c&&o<e){
+      while(u[o]<=32&&o<e)o++;if(o>=e)break;
+      let k=0;q=o;
+      for(let j=0;j<ps.length;j++){if(ps[j].l){const c=num(u,q);for(let a=0;a<c;a++){const x=num(u,q);if(j===vi)L[a]=x;}if(j===vi)k=c;}else S[j]=num(u,q);}
+      o=q;while(u[o]!==10)o++;
+      if(isV){V.add(S[vx[0]],S[vx[1]],S[vx[2]]);if(col)W.add(S[cx[0]]/cd,S[cx[1]]/cd,S[cx[2]]/cd);}else if(k)put(k);
+      i++;
+     }
+    }else if(isV){
+     const[a,b,c]=vx.map(j=>ps[j].z[1]),[oa,ob,oc]=vx.map(j=>ps[j].o);
+     for(;i<el.c&&o+st<=e;i++,o+=st){V.add(a(d,o+oa),b(d,o+ob),c(d,o+oc));if(col)W.add(ps[cx[0]].z[1](d,o+ps[cx[0]].o)/cd,ps[cx[1]].z[1](d,o+ps[cx[1]].o)/cd,ps[cx[2]].z[1](d,o+ps[cx[2]].o)/cd);}
+    }else el:for(;i<el.c;i++){
+     let p=o,k=0;
+     for(let j=0;j<ps.length;j++){
+      const{z,l}=ps[j];let c=1;if(l){if(p+l[0]>e)break el;c=l[1](d,p);p+=l[0];}
+      if(p+c*z[0]>e)break el;if(j===vi){k=c;for(let a=0;a<c;a++)L[a]=z[1](d,p+a*z[0]);}p+=c*z[0];
+     }
+     if(k)put(k);o=p;
+    }
+    r.o=o;prog(r.pos()/size);
+    if(i<el.c&&!await r.more()){
+     if(asc&&r.o<r.u.length&&r.u[r.u.length-1]!==10){const z=new Uint8Array(r.u.length-r.o+1);z.set(r.u.subarray(r.o));z[z.length-1]=10;r.u=z;r.o=0;continue;} // ultimul rând fără capăt
+     break;
+    }
+   }
+  }
+  if(!M||!M.count()){M=Mesh(maxV,W.n()>0);points(M,V,W.n()?W:null);}
+  return M.done(V.n());
+ }
+
+ // matrice 4×4 pe coloane
+ const mul=(a,b)=>{const o=[];for(let c=0;c<16;c+=4)for(let r=0;r<4;r++)o.push(a[r]*b[c]+a[4+r]*b[c+1]+a[8+r]*b[c+2]+a[12+r]*b[c+3]);return o;};
+
+ async function glb(file,maxV,prog){
+  const rd=(a,n)=>file.slice(a,a+n).arrayBuffer(),d=new DataView(await rd(0,20));if(d.byteLength<20||d.getUint32(0,true)!==0x46546C67)bad('Fișier GLB invalid.');
+  const jl=d.getUint32(12,true),J=JSON.parse(new TextDecoder().decode(await rd(20,jl))),bin=28+jl;
+  if((J.extensionsRequired||[]).some(x=>/draco|meshopt/i.test(x)))bad('GLB comprimat (Draco / Meshopt) — nesuportat.');
+  const CT={5120:[Int8Array,127],5121:[Uint8Array,255],5122:[Int16Array,32767],5123:[Uint16Array,65535],5125:[Uint32Array,1],5126:[Float32Array,1]},NC={SCALAR:1,VEC2:2,VEC3:3,VEC4:4};
+  const acc=async(i,from,n)=>{ // elementele from…from+n ale unui accesor
+   const A=J.accessors[i],B=J.bufferViews[A.bufferView];if(!B||A.sparse||J.buffers[B.buffer].uri)bad('GLB cu date separate — nesuportat.');
+   const[TA,dv]=CT[A.componentType],k=NC[A.type],z=TA.BYTES_PER_ELEMENT,st=B.byteStride||k*z,a=new TA(await rd(bin+(B.byteOffset||0)+(A.byteOffset||0)+from*st,(n-1)*st+k*z));
+   if(st===k*z&&!A.normalized)return a;
+   const o=new Float32Array(n*k),w=st/z,f=A.normalized?1/dv:1;for(let i=0;i<n;i++)for(let j=0;j<k;j++)o[i*k+j]=a[i*w+j]*f;return o;
+  };
+  const loc=n=>{if(n.matrix)return n.matrix;const[x,y,z,w]=n.rotation||[0,0,0,1],[a,b,c]=n.scale||[1,1,1],[e,f,g]=n.translation||[0,0,0];
+   return[(1-2*(y*y+z*z))*a,2*(x*y+z*w)*a,2*(x*z-y*w)*a,0,2*(x*y-z*w)*b,(1-2*(x*x+z*z))*b,2*(y*z+x*w)*b,0,2*(x*z+y*w)*c,2*(y*z-x*w)*c,(1-2*(x*x+y*y))*c,0,e,f,g,1];};
+  const base=p=>{const m=(J.materials||[])[p.material],f=m&&m.pbrMetallicRoughness&&m.pbrMetallicRoughness.baseColorFactor;return f&&(f[0]!==1||f[1]!==1||f[2]!==1)?f:null;};
+  const L=[];let tot=0,verts=0;
+  const walk=(ids,P)=>{for(const i of ids||[]){const n=J.nodes[i],m=P?mul(P,loc(n)):loc(n);
+   if(n.mesh!=null)for(const p of J.meshes[n.mesh].primitives){const md=p.mode==null?4:p.mode;if(md<4||p.attributes.POSITION==null)continue;const c=J.accessors[p.indices!=null?p.indices:p.attributes.POSITION].count;L.push([p,m,md,c]);tot+=md===4?c/3:c-2;}
+   walk(n.children,m);}};
+  walk(((J.scenes||[])[J.scene||0]||{}).nodes);
+  const M=Mesh(maxV,L.some(([p])=>base(p)||p.attributes.COLOR_0!=null)),K=M.K;M.total=()=>tot;
+  let kp=-1,km=null,X=null;const small=new Map();
+  for(const[p,m,md,c]of L){
+   const pa=p.attributes.POSITION,n=J.accessors[pa].count,f=base(p)||[1,1,1],ca=p.attributes.COLOR_0;verts+=n;
+   if(kp!==pa||km!==m){ // poziții în coordonatele scenei
+    let a=small.get(pa);if(!a){a=await acc(pa,0,n);if(n<2e4&&small.size<2e3)small.set(pa,a);}
+    X=new Float32Array(n*3);for(let i=0;i<n*3;i+=3){const x=a[i],y=a[i+1],z=a[i+2];X[i]=m[0]*x+m[4]*y+m[8]*z+m[12];X[i+1]=m[1]*x+m[5]*y+m[9]*z+m[13];X[i+2]=m[2]*x+m[6]*y+m[10]*z+m[14];}
+    kp=pa;km=m;
+   }
+   const Y=ca!=null?await acc(ca,0,n):null,ky=Y?NC[J.accessors[ca].type]:0;
+   const put=(a,b,c)=>{if(M.col)[a,b,c].forEach((v,j)=>{for(let k=0;k<3;k++)K[j*3+k]=f[k]*(Y?Y[v*ky+k]:1);});a*=3;b*=3;c*=3;M.tri(X[a],X[a+1],X[a+2],X[b],X[b+1],X[b+2],X[c],X[c+1],X[c+2]);};
+   const step=md===4?3e6:c;
+   for(let o=0;o<c;o+=step){
+    const l=Math.min(step,c-o),ix=p.indices!=null?await acc(p.indices,o,l):null,g=i=>ix?ix[i]:o+i;
+    if(md===4)for(let i=0;i+2<l;i+=3)put(g(i),g(i+1),g(i+2));
+    else for(let i=0;i+2<l;i++)md===6?put(g(0),g(i+1),g(i+2)):i&1?put(g(i+1),g(i),g(i+2)):put(g(i),g(i+1),g(i+2));
+    if(ix)free(ix.buffer);prog(M.count()/tot);
+   }
+  }
+  const o=M.done(verts);o.tex=!!(J.images&&J.images.length);return o;
+ }
+
+ async function mf3(file,maxV,prog){
+  const rd=(a,n)=>file.slice(a,a+n).arrayBuffer(),td=new TextDecoder(),tl=Math.min(file.size,65557),t=new DataView(await rd(file.size-tl,tl));
+  let e=tl-22;while(e>=0&&t.getUint32(e,true)!==0x06054b50)e--;if(e<0)bad('Fișier 3MF invalid.');
+  // cuprinsul arhivei ZIP (și varianta ZIP64, folosită de 3D Builder)
+  const M32=0xFFFFFFFF,u64=(d,o)=>d.getUint32(o,true)+d.getUint32(o+4,true)*2**32,Z={};let cs=t.getUint32(e+12,true),ca=t.getUint32(e+16,true);
+  if((cs===M32||ca===M32)&&e>=20){const z=new DataView(await rd(u64(t,e-12),56));cs=u64(z,40);ca=u64(z,48);}
+  const c=new DataView(await rd(ca,cs));
+  for(let o=0;o+46<=c.byteLength&&c.getUint32(o,true)===0x02014b50;){
+   const l=c.getUint16(o+28,true),f={m:c.getUint16(o+10,true),z:c.getUint32(o+20,true),a:c.getUint32(o+42,true)};let x=o+46+l;const xe=x+c.getUint16(o+30,true);
+   Z['/'+td.decode(new Uint8Array(c.buffer,o+46,l)).replace(/^\//,'')]=f;
+   for(;x+4<=xe;x+=4+c.getUint16(x+2,true))if(c.getUint16(x,true)===1){let y=x+4;if(c.getUint32(o+24,true)===M32)y+=8;if(f.z===M32){f.z=u64(c,y);y+=8;}if(f.a===M32)f.a=u64(c,y);}
+   o=xe+c.getUint16(o+32,true);
+  }
+  let done=0,all=1;
+  async function*data(f){ // conținutul despachetat, pe bucăți
+   const h=new DataView(await rd(f.a,30)),a=f.a+30+h.getUint16(26,true)+h.getUint16(28,true),b=a+f.z,S=1e6;
+   const get=async p=>{const x=new Uint8Array(await rd(p,Math.min(S,b-p)));done+=x.length;prog(done/all);return x;};
+   if(!f.m){for(let p=a;p<b;p+=S)yield await get(p);return;}
+   const ds=new DecompressionStream('deflate-raw'),w=ds.writable.getWriter(),r=ds.readable.getReader();
+   (async()=>{for(let p=a;p<b;p+=S){await w.ready;const x=await get(p);await w.write(x);free(x.buffer);}await w.close();})().catch(x=>w.abort(x).catch(()=>{}));
+   for(;;){const x=await r.read();if(x.done)return;yield x.value;}
+  }
+  // trece prin etichetele XML: f(octeți, început nume, sfârșit nume, sfârșit etichetă)
+  async function tags(name,f){
+   let old=null;
+   for await(let u of data(Z[name])){
+    if(old){const w=new Uint8Array(old.length+u.length);w.set(old);w.set(u,old.length);u=w;}
+    const E=u.length;let i=0;old=null;
+    for(;;){
+     while(i<E&&u[i]!==60)i++;if(i>=E)break;
+     let j=i+1,g=0;const cm=u[j]===33;
+     for(;j<E;j++){const c=u[j];if(cm){if(c===62&&u[j-1]===45&&u[j-2]===45)break;}else if(g){if(c===g)g=0;}else if(c===34||c===39)g=c;else if(c===62)break;}
+     if(j>=E){old=u.slice(i);break;}
+     if(!cm){let a=i+1,p=a;while(p<j&&u[p]>32&&u[p]!==47){if(u[p]===58)a=p+1;p++;}f(u,a,p,j);}
+     i=j+1;
+    }
+    free(u.buffer);
+   }
+  }
+  const isV=(u,a,p)=>p-a===6&&u[a]===118&&u[a+1]===101,isT=(u,a,p)=>p-a===8&&u[a]===116&&u[a+2]===105;
+  const attr=(u,p,j)=>{const A={};td.decode(u.subarray(p,j)).replace(/([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g,(_,n,a,b)=>{A[n.replace(/^.*:/,'')]=a==null?b:a;});return A;};
+  const mat=s=>{const t=(s||'').trim().split(/\s+/).map(Number);return t.length===12?[t[0],t[1],t[2],0,t[3],t[4],t[5],0,t[6],t[7],t[8],0,t[9],t[10],t[11],1]:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];};
+  let root=Object.keys(Z).find(n=>/\.model$/i.test(n));
+  if(Z['/_rels/.rels'])await tags('/_rels/.rels',(u,a,p,j)=>{const A=attr(u,p,j);if(/3dmodel$/.test(A.Type||'')&&A.Target){const n='/'+A.Target.replace(/^\//,'');if(Z[n])root=n;}});
+  if(!root)bad('Fișier 3MF fără model.');
+  // prima trecere: obiecte, componente și poziții (secțiunea „build” e abia la sfârșit)
+  const O={},build=[],seen=new Set(),todo=[root];done=0;all=2*Object.keys(Z).reduce((s,n)=>s+(/\.model$/i.test(n)?Z[n].z:0),0);
+  while(todo.length){
+   const nm=todo.pop();if(seen.has(nm)||!Z[nm])continue;seen.add(nm);let cur=null;
+   await tags(nm,(u,a,p,j)=>{
+    if(isV(u,a,p))return;if(isT(u,a,p)){if(cur)cur.t++;return;}
+    const s=p-a<10?String.fromCharCode(...u.subarray(a,p)):'';
+    if(s==='object'){const A=attr(u,p,j);cur=O[nm+'#'+A.id]={t:0,c:[]};}
+    else if(s==='component'||s==='item'){const A=attr(u,p,j),f=A.path||nm;if(s==='item'){if(nm===root)build.push([f+'#'+A.objectid,A.transform]);}else if(cur)cur.c.push([f+'#'+A.objectid,A.transform]);todo.push(f);}
+   });
+  }
+  const inst={};let tot=0,verts=0;
+  const put=(k,m,d)=>{const o=O[k];if(!o||d>32)return;if(o.t){(inst[k]=inst[k]||[]).push(m);tot+=o.t;}for(const[c,x]of o.c)put(c,mul(m,mat(x)),d+1);};
+  for(const[k,x]of build)put(k,mat(x),0);
+  // a doua trecere: triunghiurile, direct la locul lor
+  const M=Mesh(maxV),V=Store(),v=[0,0,0],X=new Float64Array(9);M.total=()=>tot;done=all/2;
+  for(const nm of seen){
+   let cur=null;if(!Object.keys(inst).some(k=>k.startsWith(nm+'#')))continue;
+   await tags(nm,(u,a,p,j)=>{
+    if(isV(u,a,p)){
+     if(cur){for(;p<j;p++){const k=u[p]-120;if(k>=0&&k<3&&u[p-1]<=32){let r=p+1;while(u[r]===32)r++;if(u[r]===61){r++;while(u[r]===32)r++;v[k]=num(u,r+1);p=q;}}}V.add(v[0],v[1],v[2]);verts+=cur.length;}
+    }else if(isT(u,a,p)){
+     if(!cur)return;
+     for(;p<j;p++)if(u[p]===118&&u[p-1]<=32){const k=u[p+1]-49;if(k>=0&&k<3){let r=p+2;while(u[r]===32)r++;if(u[r]===61){r++;while(u[r]===32)r++;v[k]=num(u,r+1);p=q;}}}
+     const n=V.n();if(!(v[0]<n&&v[1]<n&&v[2]<n))return;
+     for(const m of cur){for(let k=0;k<3;k++){const x=V.g(v[k],0),y=V.g(v[k],1),z=V.g(v[k],2);X[k*3]=m[0]*x+m[4]*y+m[8]*z+m[12];X[k*3+1]=m[1]*x+m[5]*y+m[9]*z+m[13];X[k*3+2]=m[2]*x+m[6]*y+m[10]*z+m[14];}M.tri(X[0],X[1],X[2],X[3],X[4],X[5],X[6],X[7],X[8]);}
+    }else if(p-a===6&&u[a]===111&&u[a+1]===98&&u[a-1]!==47){cur=inst[nm+'#'+attr(u,p,j).id]||null;V.clear();} // „object”
+   });
+  }
+  return M.done(verts);
+ }
+ const fmt={stl,obj,ply,glb,'3mf':mf3};
+ return(file,ext,maxV,prog)=>fmt[ext](file,maxV,prog);
 }
+// Telefonul închide pagina când rămâne fără memorie și o redeschide de la zero. Pe telefon, fișierele peste mărimile de mai jos (MB) se citesc cu bigCore.
+const BIG={stl:20,ply:20,obj:25,glb:80,'3mf':5},phone=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let job3=0,w3=null,lite3=0; // lite3 = limita de vârfuri după o încărcare întreruptă
+function mark3(v){try{if(v)sessionStorage.setItem('dxfv-3d',JSON.stringify(v));else sessionStorage.removeItem('dxfv-3d');}catch(e){}}
+function readBig(f,ext,maxV,prog){
+ return new Promise((res,rej)=>{
+  const here=()=>bigCore()(f,ext,maxV,prog).then(res,rej); // fără worker: direct în pagină
+  let w,u,ok=false;const end=()=>{w.terminate();URL.revokeObjectURL(u);if(w3===w)w3=null;};
+  try{
+   u=URL.createObjectURL(new Blob(['const core=('+bigCore+')();onmessage=({data:d})=>core(d.f,d.ext,d.maxV,p=>postMessage({p})).then(r=>postMessage({r},[r.pos,r.idx].concat(r.col||[])),e=>postMessage({e:e.message||String(e)}));'],{type:'text/javascript'}));
+   w=new Worker(u);
+  }catch(e){here();return;}
+  w.onmessage=({data:d})=>{ok=true;if('p' in d){prog(d.p);return;}end();if(d.r)res(d.r);else rej(new Error(d.e));};
+  w.onerror=e=>{end();if(ok)rej(new Error(e.message||'memorie insuficientă'));else here();};
+  w3=w;w.postMessage({f,ext,maxV});
+ });
+}
+function bigObj(r){
+ const g=new THREE.BufferGeometry(),b=r.box;g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(r.pos,0,r.nV*3),3));
+ if(r.col)g.setAttribute('color',new THREE.BufferAttribute(new Uint8Array(r.col),4,true));
+ g.boundingBox=new THREE.Box3(new THREE.Vector3(b[0],b[1],b[2]),new THREE.Vector3(b[3],b[4],b[5]));g.boundingSphere=g.boundingBox.getBoundingSphere(new THREE.Sphere());
+ if(!r.nT)return new THREE.Points(g,new THREE.PointsMaterial({size:1.5,sizeAttenuation:false,vertexColors:!!r.col,color:r.col?0xffffff:0xa9b4c2}));
+ g.setIndex(new THREE.BufferAttribute(new Uint32Array(r.idx,0,r.nT*3),1));
+ const m=mat3(r.col);m.flatShading=true;if(r.nT>1e6)m.wireframe=false;return new THREE.Mesh(g,m);
+}
+async function load3D(f,ext){
+ const id=++job3,lim=BIG[ext],max=lite3||(phone?15e5:6e6),txt='Se încarcă '+f.name+'…';let big=!!lim&&(lite3>0||phone&&f.size>lim*1048576);
+ if(w3){w3.terminate();w3=null;}
+ busy3=true;setMode('3d');status3(txt);mark3({n:f.name,v:big?max:0});$('#int3').hidden=true;
+ try{
+  let o,r=null;const eng=ensure3D();
+  if(!big)try{await eng;o=await parse3(await f.arrayBuffer(),ext);}catch(e){if(!T3||!lim||f.size<2e7)throw e;big=true;} // nu a încăput în memorie
+  if(big){
+   if(m3&&T3){T3.root.remove(m3.holder);disposeObj(m3.holder);m3=null;$('#note3').textContent='';$('#empty3').style.display='';renderSide();} // eliberează modelul vechi
+   [r]=await Promise.all([readBig(f,ext,max,p=>{if(id===job3)status3(txt+' '+Math.min(99,Math.round(p*100))+'%');}),eng]);o=bigObj(r);
+  }
+  if(id!==job3)return;
+  busy3=false;show3(o,f.name,ext,r);status3('');lite3=0;
+ }catch(e){if(id!==job3)return;busy3=false;console.error(e);status3('⚠️ Eroare 3D: '+e.message,true);}
+ setTimeout(()=>{if(id===job3)mark3();},2500); // abia după ce modelul a fost desenat
+}
+const mil=n=>n>=1e6?(n/1e6).toLocaleString('ro',{maximumFractionDigits:1})+' mil.':n.toLocaleString('ro');
 function disposeObj(o){o.traverse(m=>{if(m.geometry)m.geometry.dispose();if(m.material)[].concat(m.material).forEach(x=>x.dispose());});}
-function show3(obj,name,ext){
+function show3(obj,name,ext,big){
  if(m3){T3.root.remove(m3.holder);disposeObj(m3.holder);}
  const holder=new THREE.Group();holder.add(obj);T3.root.add(holder);
- m3={name,ext,holder,upY:['obj','glb','gltf'].includes(ext)};
+ m3={name,ext,holder,upY:['obj','glb','gltf'].includes(ext),big};
+ $('#note3').textContent=!big?'':big.less?'Afișare simplificată: '+mil(big.nT||big.nV)+' din '+mil(big.tris||big.verts)+(big.nT?' triunghiuri':' puncte'):big.tex?'Afișat fără texturi':'';
  $('#empty3').style.display='none';
  applyUp();fit3('iso');
 }
@@ -1403,6 +1793,7 @@ function makeGrid(b){
  grid.rotation.x=Math.PI/2;T3.scene.add(grid);T3.grid=grid;
 }
 function stats3(){
+ if(m3.big){const{tris,verts,area,vol:[v,x,y,z,a,b,c],nT}=m3.big,o=m3.holder.worldToLocal(new THREE.Vector3());m3.st={size:m3.box.getSize(new THREE.Vector3()),tris,verts,area,vol:Math.abs(v-(o.x-x)*a-(o.y-y)*b-(o.z-z)*c)/6,pts:!nT};return;} // calculate la citire, din tot fișierul
  let tris=0,verts=0,area=0,vol=0,pts=false;
  const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),u=new THREE.Vector3(),v=new THREE.Vector3();
  m3.holder.updateMatrixWorld(true);
@@ -1440,12 +1831,13 @@ function renderSide3(){
  ${s.tris?`<div class="kv"><span>Suprafață</span><b>${fmt(s.area)}</b></div>
  <div class="kv"><span>Volum*</span><b>${fmt(s.vol)}</b></div>
  <div class="kv"><span>Triunghiuri</span><b>${s.tris.toLocaleString('ro')}</b></div>`:''}
+ ${m3.big&&m3.big.less?`<div class="kv"><span>Afișate</span><b>${(m3.big.nT||m3.big.nV).toLocaleString('ro')}</b></div>`:''}
  <div class="kv"><span>${s.pts?'Puncte':'Vertecși'}</span><b>${s.verts.toLocaleString('ro')}</b></div>
- <div style="color:var(--mut);font-size:12px;margin-top:6px">Unitățile din fișier (de obicei mm → suprafață mm², volum mm³). *Volumul e corect doar pentru mesh închis.</div>
+ <div style="color:var(--mut);font-size:12px;margin-top:6px">Unitățile din fișier (de obicei mm → suprafață mm², volum mm³). *Volumul e corect doar pentru mesh închis.${m3.big&&m3.big.less?' Modelul e prea mare pentru acest dispozitiv, de aceea se afișează simplificat; dimensiunile, suprafața și volumul sunt din fișierul complet.':''}</div>
  <h3>Comenzi</h3><div style="color:var(--mut);font-size:12px">Trage = rotește · Click-dreapta sau 2 degete = mută · Rotiță / ciupire = zoom · F = încadrează</div>`;
 }
 $('#vSel').onchange=e=>{if(e.target.value)fit3(e.target.value);e.target.value='';};
-$('#bWire').onclick=()=>{if(!T3)return;T3.wire=!T3.wire;$('#bWire').classList.toggle('on',T3.wire);if(m3)m3.holder.traverse(o=>{if(o.material)[].concat(o.material).forEach(x=>{if('wireframe' in x)x.wireframe=T3.wire;});});render3();};
+$('#bWire').onclick=()=>{if(!T3)return;if(m3&&m3.big&&m3.big.nT>1e6){$('#note3').textContent='Plasa nu se poate afișa la un model atât de mare.';return;}T3.wire=!T3.wire;$('#bWire').classList.toggle('on',T3.wire);if(m3)m3.holder.traverse(o=>{if(o.material)[].concat(o.material).forEach(x=>{if('wireframe' in x)x.wireframe=T3.wire;});});render3();};
 $('#bUp').onclick=()=>{if(!m3)return;m3.upY=!m3.upY;applyUp();fit3('iso');};
 $('#bDemo3').onclick=async()=>{
  try{await ensure3D();}catch(e){status3('⚠️ '+e.message,true);return;}
@@ -1461,6 +1853,11 @@ $('#bDemo3').onclick=async()=>{
 
 renderSide();
 if(matchMedia('(max-width:700px)').matches)side.classList.add('closed');
+// după o reîncărcare rămâne în 3D; dacă pagina a căzut în timpul încărcării, spune de ce și încarcă mai economic
+{let j=null;try{j=JSON.parse(sessionStorage.getItem('dxfv-3d'));}catch(e){}mark3();
+ if(j){lite3=j.v?Math.max(2e5,j.v/2):phone?15e5:6e6;const p=$('#int3');p.hidden=false;p.textContent='Pagina s-a reîncărcat în timp ce se deschidea „'+j.n+'” — probabil dispozitivul a rămas fără memorie. Deschide fișierul din nou: acum se încarcă mai economic.';}
+ if(j||location.hash==='#3d')setMode('3d');}
+addEventListener('pagehide',()=>mark3()); // închisă normal, nu căzută
 </script>
 </body>
 </html>
