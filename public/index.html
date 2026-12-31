@@ -804,7 +804,7 @@ let par={thick:2,gap:1,speed:30,pierce:0.5,price:0},chk=null,gidx={};try{Object.
 let curText='',undoJ=null,outJ=null,insp=false,fragThr=1,sel=null,hov=null,mode='2d',mono=false,light=false,meas={on:false,pts:[],hover:null};
 const UN={0:'',1:'in',2:'ft',3:'mi',4:'mm',5:'cm',6:'m',7:'km',8:'µin',9:'mil',10:'yd',13:'µm',14:'dm'};
 const unit=()=>doc?UN[doc.units]||'':'';
-const fmt=v=>{const a=Math.abs(v);return (a>=10000?v.toFixed(0):a>=100?v.toFixed(2):v.toFixed(3)).replace(/\.?0+$/,'')||'0';};
+const fmt=v=>{const a=Math.abs(v);return (a>=10000?v.toFixed(0):a>=100?v.toFixed(2):v.toFixed(3)).replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'');};
 const fmtU=v=>fmt(v)+(unit()?' '+unit():'');
 const fg=()=>light?'#15181d':'#e8eaed';
 const bgc=()=>light?'#ffffff':'#101216';
